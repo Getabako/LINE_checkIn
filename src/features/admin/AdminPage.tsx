@@ -785,6 +785,7 @@ const AdminUsersTab: React.FC = () => {
   const [search, setSearch] = React.useState('');
   const [results, setResults] = React.useState<AdminUser[]>([]);
   const [searching, setSearching] = React.useState(false);
+  const [searched, setSearched] = React.useState(false);
   const [busyId, setBusyId] = React.useState('');
 
   const load = React.useCallback(async () => {
@@ -803,7 +804,8 @@ const AdminUsersTab: React.FC = () => {
     if (!search.trim()) return;
     setSearching(true);
     try {
-      setResults(await adminApi.getUsers(search.trim()));
+      setResults(await adminApi.getAdminCandidates(search.trim()));
+      setSearched(true);
     } finally {
       setSearching(false);
     }
@@ -920,6 +922,11 @@ const AdminUsersTab: React.FC = () => {
                     <div className="flex-1 min-w-0">
                       <p className="font-semibold text-gray-900 truncate" style={{ fontSize: '15px' }}>{u.name || u.displayName}</p>
                       {u.name && <p className="text-xs text-gray-500 truncate">LINE名: {u.displayName}</p>}
+                      {u.updatedAt && (
+                        <p className="text-xs text-gray-500">
+                          最後に開いた日: {new Date(u.updatedAt).toLocaleDateString('ja-JP', { timeZone: 'Asia/Tokyo' })}
+                        </p>
+                      )}
                     </div>
                     {adminIds.has(u.lineUserId) ? (
                       <span className="text-xs text-gray-400">管理者</span>
@@ -935,6 +942,11 @@ const AdminUsersTab: React.FC = () => {
                   </li>
                 ))}
             </ul>
+          )}
+          {searched && !searching && results.length === 0 && (
+            <p className="text-gray-600 leading-relaxed" style={{ fontSize: '14px' }}>
+              見つかりませんでした。追加したい方にこのミニアプリを一度開いてもらってから、もう一度検索してください。
+            </p>
           )}
         </div>
       </div>

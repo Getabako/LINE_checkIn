@@ -245,9 +245,13 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
     if (action === 'addAdminUser' && req.method === 'POST') {
       const { lineUserId } = req.body || {};
       if (!lineUserId || typeof lineUserId !== 'string') return res.status(400).json({ error: 'Missing lineUserId' });
-      const u = await db.collection(COLLECTIONS.USERS).where('lineUserId', '==', lineUserId).limit(1).get();
+      const u = await db.collection(COLLECTIONS.USERS).where('lineUserId', '==', lineUserId).get();
       if (u.empty) return res.status(404).json({ error: 'このユーザーはまだアプリを利用していません' });
-      const { getDashboardAdminUserIds, saveDashboardAdminUserIds } = await import('../server-lib/auth.js');
+      const { getDashboardAdminUserIds, saveDashboardAdminUserIds, isCurrentLoginUser } = await import('../server-lib/auth.js');
+      // ログイン切り替え前の ID を登録しても、本人がいま開くミニアプリの ID とは一致せず管理画面が出ない
+      if (!u.docs.some((d) => isCurrentLoginUser(d.data()))) {
+        return res.status(400).json({ error: 'この方は、いまのミニアプリをまだ開いていません。一度開いてもらってから、もう一度検索して追加してください' });
+      }
       const saved = await saveDashboardAdminUserIds([...(await getDashboardAdminUserIds()), lineUserId]);
       return res.status(200).json({ lineUserIds: saved });
     }
@@ -993,6 +997,18 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
           (u.customerNumber || '').toLowerCase().includes(q) ||
           (u.lineUserId || '').toLowerCase().includes(q)
         );
+      }
+      // 管理者に追加できる人の候補: いまのミニアプリを開いたことがある人だけ。同じ人の重複記録は 1 件にまとめ、最近開いた順に並べる
+      if (req.query.adminCandidates === '1') {
+        const { isCurrentLoginUser } = await import('../server-lib/auth.js');
+        const lastSeen = (u: object) => String((u as { updatedAt?: string }).updatedAt || '');
+        const byLine = new Map<string, (typeof users)[number]>();
+        for (const u of users) {
+          if (!u.lineUserId || !isCurrentLoginUser(u as { updatedAt?: string })) continue;
+          const prev = byLine.get(u.lineUserId);
+          if (!prev || lastSeen(u) > lastSeen(prev)) byLine.set(u.lineUserId, u);
+        }
+        users = Array.from(byLine.values()).sort((a, b) => lastSeen(b).localeCompare(lastSeen(a)));
       }
       users = users.slice(0, 200);
       return res.status(200).json(users);

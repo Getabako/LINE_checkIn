@@ -41,6 +41,16 @@ export function isAdminUserId(lineUserId: string | undefined | null): boolean {
   return getAdminUserIds().includes(lineUserId);
 }
 
+// ミニアプリのログインを先方プロバイダーへ切り替えた日。LINE の userId はプロバイダーごとに別の値になるため、
+// これより前にしか開いていないユーザー記録は「前のログインの ID」で、いまのミニアプリでは二度と一致しない。
+export const LIFF_SWITCHED_AT = '2026-07-09T00:00:00.000Z';
+
+/** いまのミニアプリを開いたことがあるユーザー記録か（updatedAt はアプリを開くたびに更新される） */
+export function isCurrentLoginUser(u: { updatedAt?: unknown; createdAt?: unknown }): boolean {
+  const last = String(u.updatedAt || u.createdAt || '');
+  return last >= LIFF_SWITCHED_AT;
+}
+
 // ---------------------------------------------------------------- 管理画面で編集する管理者
 // 環境変数の管理者（初期管理者・削除不可）に加え、settings/adminUsers に保存した管理者を合算する。
 const ADMIN_SETTINGS_DOC = 'adminUsers';

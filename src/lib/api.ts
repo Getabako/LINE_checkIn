@@ -97,6 +97,8 @@ export interface AdminUser {
   isImported?: boolean;
   lineDisplayName?: string;
   createdAt?: string;
+  /** アプリを最後に開いた日時 */
+  updatedAt?: string;
 }
 
 // LaBOLA 予約CSVの1行（取り込み用に必要な列だけ）
@@ -709,6 +711,9 @@ export const adminApi = {
 
   // 管理者の管理
   getAdminUsers: () => api.get<AdminMember[]>('/admin?action=adminUsers'),
+  /** 管理者に追加できる人（いまのミニアプリを開いたことがある人）を検索 */
+  getAdminCandidates: (search: string) =>
+    api.get<AdminUser[]>(`/admin?action=users&adminCandidates=1&search=${encodeURIComponent(search)}`),
   addAdminUser: (lineUserId: string) => api.post<{ lineUserIds: string[] }>('/admin?action=addAdminUser', { lineUserId }),
   removeAdminUser: (lineUserId: string) =>
     api.delete<{ lineUserIds: string[] }>(`/admin?action=removeAdminUser&lineUserId=${encodeURIComponent(lineUserId)}`),
