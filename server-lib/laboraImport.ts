@@ -84,7 +84,8 @@ function memberCodeOf(customerType: string): string {
   if (v === 'TR-00' || v === 'T-00') return 'TR-00';
   if (v === 'TR-01' || v === 'T-01') return 'TR-01';
   if (v === 'その他') return 'OTHER';
-  if (v === '学生会員') return 'STUDENT';
+  // LaBOLA の顧客タイプ名は「マンスリーサブスク会員」（旧称: 学生会員）。トレーニングルームが無料になる月額会員
+  if (v === '学生会員' || v === 'マンスリーサブスク会員') return 'STUDENT';
   return 'GENERAL';
 }
 
@@ -346,7 +347,8 @@ export async function importLaboraReservations(params: {
         hasMembership.add(user.id);
       }
 
-      const paidByCard = (row.paymentMethod || '').includes('クレジット');
+      // LaBOLA で事前に決済済み（クレジットカード・PayPay）。それ以外（空・銀行振込）は請求書払い
+      const paidByCard = /クレジット|PayPay/i.test(row.paymentMethod || '');
       const price = computePrice(priceTable, location, facilityType, date, start, duration, memberType);
       const cardAmount = Number(String(row.amount || '').replace(/[^0-9]/g, '')) || 0;
       const totalPrice = paidByCard && cardAmount > 0 ? cardAmount : price.total;

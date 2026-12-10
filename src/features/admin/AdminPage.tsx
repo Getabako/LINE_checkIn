@@ -10,7 +10,7 @@ import { Loading } from '../../components/common/Loading';
 import { adminApi, Event, SalesData, OtherSale, Announcement, AnnouncementPriority, MemberType, UserMembership, DiscountType, Coupon, LocationId, NotificationTemplates, FacilityProfiles, PriceTable, AdminUser, AdminMember, StaffAccess, StaffAccessKind, StaffDoor, Weekday } from '../../lib/api';
 import { isHoliday as isJpHoliday } from '@holiday-jp/holiday_jp';
 import { getLocationName, getFacilityName, LOCATIONS, LOCATION_FACILITIES } from '../../lib/locations';
-import { buildGeneralDetail, buildRecurringDetail, buildMonthlySummary, buildOtherSalesDetail, OTHER_SALE_CATEGORIES, OTHER_SALE_PAY_METHODS, KeiriCheckin } from './keiriCsv';
+import { buildGeneralDetail, buildRecurringDetail, buildMonthlySummary, buildPaymentDetail, OTHER_SALE_CATEGORIES, OTHER_SALE_PAY_METHODS, KeiriCheckin } from './keiriCsv';
 import { CalendarTab } from './CalendarTab';
 import { LaboraReservationImport, LinkLineAccountModal } from './LaboraReservationImport';
 import clsx from 'clsx';
@@ -311,20 +311,36 @@ const SalesTab: React.FC = () => {
 
   // 経理用CSV（先方フォーマット：一般明細／定期明細／月次サマリー）
   const [keiriBusy, setKeiriBusy] = React.useState<string>('');
+  // 経理用CSVは「集計期間の開始日の月」の 1 か月分を出す。
+  // 入金予定明細には「今月決済して、来月以降に利用する予約」も入るので、予約は 1 年先の利用日まで読む
+  const loadKeiriData = async () => {
+    const [y, m] = from.split('-').map(Number);
+    const first = `${y}-${String(m).padStart(2, '0')}-01`;
+    const until = `${y + 1}-${String(m).padStart(2, '0')}-28`;
+    const lastDay = new Date(Date.UTC(y, m, 0)).getUTCDate();
+    const last = `${y}-${String(m).padStart(2, '0')}-${String(lastDay).padStart(2, '0')}`;
+    const [checkins, otherSales] = await Promise.all([
+      adminApi.getCheckins({ from: first, to: until, withCancelled: true }) as Promise<KeiriCheckin[]>,
+      adminApi.getOtherSales({ from: first, to: last }),
+    ]);
+    return { checkins, otherSales, first };
+  };
   const handleKeiriCsv = async (
-    kind: 'general' | 'recurring' | 'summary',
+    kind: 'general' | 'recurring' | 'payment' | 'summary',
     loc?: LocationId
   ) => {
     const key = `${kind}_${loc || ''}`;
     setKeiriBusy(key);
     try {
-      const checkins = (await adminApi.getCheckins({ from, to, withCancelled: true })) as KeiriCheckin[];
+      const { checkins, otherSales, first } = await loadKeiriData();
       const file =
         kind === 'general'
-          ? buildGeneralDetail(checkins, loc!, from)
+          ? buildGeneralDetail(checkins, loc!, first)
           : kind === 'recurring'
-          ? buildRecurringDetail(checkins, loc!, from)
-          : buildMonthlySummary(checkins, from, await adminApi.getOtherSales({ from, to }));
+          ? buildRecurringDetail(checkins, loc!, first)
+          : kind === 'payment'
+          ? buildPaymentDetail(checkins, otherSales, loc!, first)
+          : buildMonthlySummary(checkins, first, otherSales);
       downloadCsv(file.filename, file.rows);
     } catch (e) {
       console.error(e);
@@ -338,15 +354,15 @@ const SalesTab: React.FC = () => {
   const handleKeiriCsvAll = async () => {
     setKeiriBusy('all_');
     try {
-      const checkins = (await adminApi.getCheckins({ from, to, withCancelled: true })) as KeiriCheckin[];
-      const otherSales = await adminApi.getOtherSales({ from, to });
+      const { checkins, otherSales, first } = await loadKeiriData();
+      // 集計表と同じ並び: 月次サマリー → やばせ（一般・定期・入金予定）→ ASP（一般・定期・入金予定）
       const sections: { title: string; rows: (string | number)[][] }[] = [];
-      for (const loc of ['ASP', 'YABASE'] as LocationId[]) {
-        sections.push({ title: `【${getLocationName(loc)} 一般利用明細】`, rows: buildGeneralDetail(checkins, loc, from).rows });
-        sections.push({ title: `【${getLocationName(loc)} 定期利用明細】`, rows: buildRecurringDetail(checkins, loc, from).rows });
+      sections.push({ title: '【月次サマリー】', rows: buildMonthlySummary(checkins, first, otherSales).rows });
+      for (const loc of ['YABASE', 'ASP'] as LocationId[]) {
+        sections.push({ title: `【${getLocationName(loc)} 一般利用明細】`, rows: buildGeneralDetail(checkins, loc, first).rows });
+        sections.push({ title: `【${getLocationName(loc)} 定期利用明細】`, rows: buildRecurringDetail(checkins, loc, first).rows });
+        sections.push({ title: `【${getLocationName(loc)} 入金予定明細】`, rows: buildPaymentDetail(checkins, otherSales, loc, first).rows });
       }
-      sections.push({ title: '【その他の売上 明細（イベント参加費・登録料など）】', rows: buildOtherSalesDetail(otherSales, from).rows });
-      sections.push({ title: '【月次サマリー】', rows: buildMonthlySummary(checkins, from, otherSales).rows });
 
       const combined: (string | number)[][] = [];
       sections.forEach((s, i) => {
@@ -354,7 +370,7 @@ const SalesTab: React.FC = () => {
         combined.push([s.title]);
         combined.push(...s.rows);
       });
-      downloadCsv(`経理用CSV一括_${from.slice(0, 7)}.csv`, combined);
+      downloadCsv(`経理用CSV一括_${first.slice(0, 7)}.csv`, combined);
     } catch (e) {
       console.error(e);
       alert('経理用CSVの生成に失敗しました');
@@ -447,22 +463,21 @@ const SalesTab: React.FC = () => {
             <div>
               <p className="text-sm font-bold text-gray-900">経理用CSV（先方フォーマット）</p>
               <p className="text-xs text-gray-500 mt-1">
-                集計期間の月（{from.slice(0, 7).replace('-', '年')}月）で、一般／定期の明細と月次サマリーを出力します。
-                平昼・平夜・土・日・祝の時間区分も自動集計。Laboraからの手動変換は不要です。
+                集計期間の開始日の月（{from.slice(0, 7).replace('-', '年')}月）の 1 か月分を、売上集計表と同じ形で出力します。
               </p>
             </div>
             <div className="space-y-2">
               {(['ASP', 'YABASE'] as LocationId[]).map((loc) => (
                 <div key={loc} className="border border-gray-100 rounded-xl p-3">
                   <p className="text-xs font-semibold text-gray-700 mb-2">{getLocationName(loc)}</p>
-                  <div className="grid grid-cols-2 gap-2">
+                  <div className="grid grid-cols-3 gap-2">
                     <button
                       onClick={() => handleKeiriCsv('general', loc)}
                       disabled={!!keiriBusy}
                       className="flex items-center justify-center gap-1.5 py-2 rounded-lg bg-white border-2 border-primary-500 text-primary-700 text-xs font-semibold disabled:opacity-40"
                     >
                       <FiDownload className="w-3.5 h-3.5" />
-                      {keiriBusy === `general_${loc}` ? '生成中...' : '一般利用明細'}
+                      {keiriBusy === `general_${loc}` ? '生成中...' : '一般明細'}
                     </button>
                     <button
                       onClick={() => handleKeiriCsv('recurring', loc)}
@@ -470,7 +485,15 @@ const SalesTab: React.FC = () => {
                       className="flex items-center justify-center gap-1.5 py-2 rounded-lg bg-white border-2 border-primary-500 text-primary-700 text-xs font-semibold disabled:opacity-40"
                     >
                       <FiDownload className="w-3.5 h-3.5" />
-                      {keiriBusy === `recurring_${loc}` ? '生成中...' : '定期利用明細'}
+                      {keiriBusy === `recurring_${loc}` ? '生成中...' : '定期明細'}
+                    </button>
+                    <button
+                      onClick={() => handleKeiriCsv('payment', loc)}
+                      disabled={!!keiriBusy}
+                      className="flex items-center justify-center gap-1.5 py-2 rounded-lg bg-white border-2 border-primary-500 text-primary-700 text-xs font-semibold disabled:opacity-40"
+                    >
+                      <FiDownload className="w-3.5 h-3.5" />
+                      {keiriBusy === `payment_${loc}` ? '生成中...' : '入金予定'}
                     </button>
                   </div>
                 </div>
@@ -489,7 +512,7 @@ const SalesTab: React.FC = () => {
                 className="w-full flex items-center justify-center gap-2 py-2.5 rounded-lg bg-gray-800 text-white text-sm font-semibold disabled:opacity-40"
               >
                 <FiDownload className="w-4 h-4" />
-                {keiriBusy === 'all_' ? '生成中...' : '一括出力（全明細＋サマリーを1ファイルに）'}
+                {keiriBusy === 'all_' ? '生成中...' : '一括出力'}
               </button>
             </div>
           </div>
@@ -1732,7 +1755,7 @@ const MembersTab: React.FC = () => {
   const [editUsers, setEditUsers] = React.useState<AdminUser[]>([]);
   const [editTarget, setEditTarget] = React.useState<AdminUser | null>(null);
   const [linkFor, setLinkFor] = React.useState<AdminUser | null>(null);
-  const [editForm, setEditForm] = React.useState({ displayName: '', name: '', kana: '', phone: '', mobile: '', email: '', customerNumber: '', memberTypeId: '' });
+  const [editForm, setEditForm] = React.useState({ displayName: '', name: '', billingName: '', kana: '', phone: '', mobile: '', email: '', customerNumber: '', memberTypeId: '' });
   const [editSaving, setEditSaving] = React.useState(false);
   const [isLoading, setIsLoading] = React.useState(true);
   const [showTypeForm, setShowTypeForm] = React.useState(false);
@@ -1910,6 +1933,7 @@ const MembersTab: React.FC = () => {
     setEditForm({
       displayName: u.displayName || '',
       name: u.name || '',
+      billingName: u.billingName || '',
       kana: u.kana || '',
       phone: u.phone || '',
       mobile: u.mobile || '',
@@ -1944,6 +1968,7 @@ const MembersTab: React.FC = () => {
         userId: editTarget.id,
         displayName: editForm.displayName,
         name: editForm.name,
+        billingName: editForm.billingName,
         kana: editForm.kana,
         phone: editForm.phone,
         mobile: editForm.mobile,
@@ -2534,6 +2559,7 @@ const MembersTab: React.FC = () => {
               {([
                 ['displayName', '表示名'],
                 ['name', '氏名'],
+                ['billingName', '請求先（定期明細の見出し）'],
                 ['kana', 'フリガナ'],
                 ['phone', '電話番号'],
                 ['mobile', '携帯番号'],

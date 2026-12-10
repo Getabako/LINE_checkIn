@@ -94,6 +94,8 @@ export interface AdminUser {
   mobile?: string;
   email?: string;
   customerNumber?: string;
+  /** 請求先（経理用CSVの定期明細で、団体の見出しに使う名前） */
+  billingName?: string;
   customerType?: string;
   isImported?: boolean;
   lineDisplayName?: string;
@@ -745,7 +747,7 @@ export const adminApi = {
     return api.get<AdminUser[]>(`/admin?${qs.toString()}`);
   },
   // ユーザー情報の編集
-  updateUser: (data: { userId: string; displayName?: string; name?: string; kana?: string; phone?: string; mobile?: string; email?: string; customerNumber?: string }) =>
+  updateUser: (data: { userId: string; displayName?: string; name?: string; billingName?: string; kana?: string; phone?: string; mobile?: string; email?: string; customerNumber?: string }) =>
     api.put<AdminUser>('/admin?action=updateUser', data),
   // ユーザー退会（ソフト削除: 会員区分を解除し一覧から除外。予約・売上履歴は保持）
   deleteUser: (userId: string) =>

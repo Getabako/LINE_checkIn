@@ -792,6 +792,9 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
       const enriched = checkins.map((c) => ({
         ...c,
         displayName: userMap.get(c.userId as string)?.displayName || '不明',
+        // 経理用CSV用: 氏名（担当者名）と請求先
+        userName: userMap.get(c.userId as string)?.name || '',
+        billingName: userMap.get(c.userId as string)?.billingName || '',
       }));
 
       return res.status(200).json(enriched);
@@ -1050,7 +1053,7 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
 
     // ユーザー情報の編集（氏名・電話・会員番号など）
     if (action === 'updateUser' && req.method === 'PUT') {
-      const { userId, displayName, name, kana, phone, mobile, email, customerNumber } = req.body || {};
+      const { userId, displayName, name, kana, phone, mobile, email, customerNumber, billingName } = req.body || {};
       if (!userId) return res.status(400).json({ error: 'Missing userId' });
       const ref = db.collection(COLLECTIONS.USERS).doc(userId);
       const doc = await ref.get();
@@ -1063,6 +1066,8 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
       if (mobile !== undefined) patch.mobile = String(mobile);
       if (email !== undefined) patch.email = String(email);
       if (customerNumber !== undefined) patch.customerNumber = String(customerNumber);
+      // 請求先（経理用CSVの定期明細で、団体の見出しに使う名前）
+      if (billingName !== undefined) patch.billingName = String(billingName).trim();
       await ref.update(patch);
       const updatedDoc = await ref.get();
       return res.status(200).json({ id: updatedDoc.id, ...updatedDoc.data() });
@@ -1166,7 +1171,7 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
         if (v === 'TR-00' || v === 'T-00') return 'TR-00';
         if (v === 'TR-01' || v === 'T-01') return 'TR-01';
         if (v === 'その他') return 'OTHER';
-        if (v === '学生会員') return 'STUDENT';
+        if (v === '学生会員' || v === 'マンスリーサブスク会員') return 'STUDENT';
         // 通常会員・ビジター・空欄 → GENERAL
         return 'GENERAL';
       };
