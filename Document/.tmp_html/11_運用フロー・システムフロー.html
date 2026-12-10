@@ -231,7 +231,7 @@
   C1 --&gt;|&quot;キャンセル依頼&quot;| D2[&quot;ゴミ箱で削除&quot;]
   C1 --&gt;|&quot;通常運用&quot;| D3[&quot;特に対応なし&quot;]
   A1 --&gt; B2[&quot;売上・レビュー確認&quot;]
-  A1 --&gt; B3[&quot;イベント / スクール管理&quot;]
+  A1 --&gt; B3[&quot;イベント管理&quot;]
   A1 --&gt; B4[&quot;クーポン・お知らせ編集&quot;]
   A1 --&gt; B5[&quot;会員付与・解除&quot;]
   A1 --&gt; B6[&quot;Firestore バックアップ状況&quot;]</code></pre>
@@ -299,13 +299,20 @@
 
   U-&gt;&gt;F: キャンセルする
   F-&gt;&gt;API: DELETE /api/checkins/:id
-  API-&gt;&gt;FS: 対象取得・時間前チェック
-  alt 利用開始1時間以上前
+  API-&gt;&gt;FS: 対象取得・キャンセル料の判定（server-lib/cancelPolicy）
+  alt 利用開始の24時間前まで（無料）
+    API-&gt;&gt;API: Stripe で全額返金
     API-&gt;&gt;RL: PUT /bookings/:id/deactivate
-    API-&gt;&gt;FS: status=CANCELLED
-    API--&gt;&gt;F: 200 OK
-  else 1時間を切っている
-    API--&gt;&gt;F: 409 キャンセル不可
+    API-&gt;&gt;FS: status=CANCELLED, cancelFee=0
+    API--&gt;&gt;F: 200 OK（返金額）
+  else 24時間前を過ぎている（キャンセル料100%）
+    API--&gt;&gt;F: 409 CANCEL_FEE_REQUIRED（画面で料金を確認していないとき）
+    F-&gt;&gt;API: DELETE /api/checkins/:id?acceptFee=1
+    API-&gt;&gt;RL: PUT /bookings/:id/deactivate
+    API-&gt;&gt;FS: status=CANCELLED, cancelFee=利用料（返金なし）
+    API--&gt;&gt;F: 200 OK（キャンセル料）
+  else 利用開始時刻を過ぎている
+    API--&gt;&gt;F: 400 キャンセル不可
   end</code></pre>
 <hr />
 <h2 id="6-認可フロー">6. 認可フロー</h2>

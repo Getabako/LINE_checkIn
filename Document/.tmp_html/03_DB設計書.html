@@ -261,7 +261,8 @@
 <tr>
 <td>9</td>
 <td><code>schools</code></td>
-<td>スクール（定期）マスタ</td>
+<td>スクール（定期）マスタ。2026-11-26
+にイベントへ統合し、いまは使っていない（表は残してある）</td>
 </tr>
 <tr>
 <td>10</td>
@@ -271,7 +272,7 @@
 <tr>
 <td>11</td>
 <td><code>schoolRegistrations</code></td>
-<td>スクール申込</td>
+<td>スクール申込。同上、いまは使っていない</td>
 </tr>
 <tr>
 <td>12</td>
@@ -447,6 +448,26 @@
 <td>string | null</td>
 <td></td>
 <td>Stripe Checkout Session ID</td>
+</tr>
+<tr>
+<td>cancelFee</td>
+<td>number</td>
+<td></td>
+<td>キャンセル料（税込）。利用開始の 24
+時間前を過ぎてキャンセルした予約に利用料の 100% が入る。0
+より大きいと、キャンセル後も利用日の売上に数える</td>
+</tr>
+<tr>
+<td>cancelledAt</td>
+<td>ISO8601</td>
+<td></td>
+<td>キャンセルした日時</td>
+</tr>
+<tr>
+<td>refundId / refundAmount / refundedAt</td>
+<td>string / number / ISO8601</td>
+<td></td>
+<td>自動返金の記録（無料の期間のキャンセル）</td>
 </tr>
 <tr>
 <td>skipRemoteLock</td>

@@ -569,12 +569,6 @@ LocationPage（<code>/</code>）拠点選択</h4>
 <td><code>navigate('/events/:id')</code></td>
 </tr>
 <tr>
-<td>7</td>
-<td>スクールカードタップ</td>
-<td><code>onClick</code></td>
-<td><code>navigate('/schools/:id')</code></td>
-</tr>
-<tr>
 <td>8</td>
 <td>「マイ予約」タップ</td>
 <td><code>onClick</code></td>
@@ -1055,9 +1049,11 @@ ReservationsPage（<code>/reservations</code>）</h4>
 </tr>
 <tr>
 <td>4</td>
-<td>キャンセル不可</td>
-<td>利用開始 1 時間前以降</td>
-<td>ボタンを <code>disabled</code></td>
+<td>キャンセル料</td>
+<td>利用開始の 24 時間前を過ぎている</td>
+<td>確認ダイアログにキャンセル料（料金の
+100%）を表示し、<code>checkinApi.cancel(id, true)</code>
+で送る。利用開始時刻を過ぎるとボタンを出さない（<code>lib/cancelPolicy</code>）</td>
 </tr>
 <tr>
 <td>5</td>
@@ -1134,8 +1130,7 @@ EventDetailPage</h4>
 <tr>
 <td>2</td>
 <td>タブ切替</td>
-<td>カレンダー / イベント / スクール / 会員 / クーポン / お知らせ /
-売上</td>
+<td>カレンダー / イベント / 会員 / クーポン / お知らせ / 売上</td>
 <td>ローカル state で表示切替。タブごとに必要な <code>adminApi</code>
 を呼び出す</td>
 </tr>
@@ -1150,7 +1145,7 @@ EventDetailPage</h4>
 <td>4</td>
 <td>日セルタップ</td>
 <td><code>onClick</code></td>
-<td>下部パネルにその日の予約・イベント・スクールを描画</td>
+<td>下部パネルにその日の予約・イベントを描画</td>
 </tr>
 <tr>
 <td>5</td>
@@ -1169,12 +1164,6 @@ EventDetailPage</h4>
 <td>イベント CRUD</td>
 <td>各ボタン</td>
 <td><code>adminApi.getEvents / createEvent / updateEvent / deleteEvent</code></td>
-</tr>
-<tr>
-<td>8</td>
-<td>スクール CRUD</td>
-<td>各ボタン</td>
-<td><code>adminApi.getSchools / createSchool / updateSchool / deleteSchool</code></td>
 </tr>
 <tr>
 <td>9</td>
@@ -1275,7 +1264,7 @@ EventDetailPage</h4>
 <td>3</td>
 <td>GET/POST</td>
 <td><code>/api/checkins</code></td>
-<td>一覧・作成／空き状況／イベント・スクール一覧・申込</td>
+<td>一覧・作成／空き状況／イベント一覧・申込</td>
 </tr>
 <tr>
 <td>4</td>
@@ -1463,13 +1452,6 @@ class="sourceCode json"><code class="sourceCode json"><span id="cb7-1"><a href="
 <td><code>eventRegistrations</code></td>
 <td>GET</td>
 <td>参加者</td>
-</tr>
-<tr>
-<td><code>schools</code> / <code>createSchool</code> /
-<code>updateSchool</code> / <code>deleteSchool</code> /
-<code>schoolRegistrations</code></td>
-<td>-</td>
-<td>スクール系</td>
 </tr>
 <tr>
 <td><code>checkins</code> / <code>createCheckin</code> /
