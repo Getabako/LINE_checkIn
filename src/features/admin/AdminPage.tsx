@@ -239,10 +239,12 @@ const SalesTab: React.FC = () => {
     setIsDownloading(true);
     try {
       const [checkins, otherSales] = await Promise.all([
-        adminApi.getCheckins({ from, to }),
+        adminApi.getCheckins({ from, to, withCancelled: true }),
         adminApi.getOtherSales({ from, to }),
       ]);
-      const paid = checkins.filter((c) => c.status === 'PAID');
+      // 売上に数えるもの: 予約完了と、キャンセル料をいただいたキャンセル（売上タブ・RPA用CSVと同じ）
+      const isCancelFee = (c: (typeof checkins)[number]) => c.status === 'CANCELLED' && (c.cancelFee ?? 0) > 0;
+      const paid = checkins.filter((c) => c.status === 'PAID' || isCancelFee(c));
       const rows: (string | number)[][] = [
         [
           '予約ID', '日付', '開始時刻', '時間(h)',
@@ -255,7 +257,7 @@ const SalesTab: React.FC = () => {
         ],
         ...paid.map((c) => {
           const isMember = !!c.memberTypeName;
-          const total = c.totalPrice || 0;
+          const total = isCancelFee(c) ? c.cancelFee || 0 : c.totalPrice || 0;
           const ex = Math.round(total / 1.1); // 経理用CSV・RPA用CSVと同じ四捨五入
           return [
             c.id,
@@ -273,7 +275,7 @@ const SalesTab: React.FC = () => {
             c.couponDiscount ?? 0,
             total,
             ex,
-            c.status,
+            isCancelFee(c) ? 'CANCELLED（キャンセル料）' : c.status,
             c.createdAt || '',
           ];
         }),
@@ -316,7 +318,7 @@ const SalesTab: React.FC = () => {
     const key = `${kind}_${loc || ''}`;
     setKeiriBusy(key);
     try {
-      const checkins = (await adminApi.getCheckins({ from, to })) as KeiriCheckin[];
+      const checkins = (await adminApi.getCheckins({ from, to, withCancelled: true })) as KeiriCheckin[];
       const file =
         kind === 'general'
           ? buildGeneralDetail(checkins, loc!, from)
@@ -336,7 +338,7 @@ const SalesTab: React.FC = () => {
   const handleKeiriCsvAll = async () => {
     setKeiriBusy('all_');
     try {
-      const checkins = (await adminApi.getCheckins({ from, to })) as KeiriCheckin[];
+      const checkins = (await adminApi.getCheckins({ from, to, withCancelled: true })) as KeiriCheckin[];
       const otherSales = await adminApi.getOtherSales({ from, to });
       const sections: { title: string; rows: (string | number)[][] }[] = [];
       for (const loc of ['ASP', 'YABASE'] as LocationId[]) {
@@ -733,7 +735,8 @@ const SalesExportUrlCard: React.FC = () => {
         <p className="text-gray-600 leading-relaxed" style={{ fontSize: '14px' }}>
           このURLを開くだけで、前日に利用があった分の売上CSVがダウンロードされます。LINEログインは不要です。
           上の売上（日別）と同じ数え方なので、同じ日の金額（税込）を足すと日別の売上と一致します。
-          入っているのは売上に数えるものだけで、キャンセル・未決済は出ません。合計行もありません。
+          入っているのは売上に数えるものだけで、無料のキャンセル・未決済は出ません。合計行もありません。
+          利用開始の24時間前を過ぎてからのキャンセルは、「売上種別」が「キャンセル料」の行として利用日に入ります。
           下の「その他の売上」に入力したイベント参加費・登録料なども、受け取った日の行として入ります（「売上種別」の列で見分けられます）。
         </p>
         <p className="text-gray-600 leading-relaxed" style={{ fontSize: '14px' }}>

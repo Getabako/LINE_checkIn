@@ -44,7 +44,7 @@ export const GuidePage: React.FC = () => {
           </div>
           <div className="panel-body space-y-3">
             <Step n={1}>「マイ予約」を開くと、予約・利用・キャンセルの履歴が確認できます。</Step>
-            <Step n={2}>キャンセルは利用開始の1時間前まで可能です。決済済みの場合は自動で返金処理されます。</Step>
+            <Step n={2}>キャンセルは利用開始の24時間前まで無料で、お支払い済みの料金は自動で全額返金されます。それ以降のキャンセルは料金の100%がかかります（返金はありません）。</Step>
             <Step n={3}>時間や施設の変更は、一度キャンセルしてから取り直してください。</Step>
           </div>
         </section>
@@ -83,7 +83,7 @@ export const GuidePage: React.FC = () => {
           <div className="panel-body space-y-3">
             <p className="text-sm text-gray-700 leading-relaxed">
               年間の定期予約は運営側でまとめて登録します。登録済みの予約は「マイ予約」に表示され、
-              キャンセルは利用開始1時間前まで自分で行えます。追加予約は通常の予約フローから可能で、
+              キャンセルは「マイ予約」から自分で行えます（利用開始の24時間前まで無料、それ以降は料金の100%）。追加予約は通常の予約フローから可能で、
               会員割引が自動適用されます（オンライン決済は発生せず、後日請求書払いとなります）。
             </p>
             <p className="text-sm text-gray-700 leading-relaxed">

@@ -150,20 +150,29 @@ export async function notifyBookingCancelled(checkinData: {
   date?: string;
   startTime?: string;
   duration?: number;
-}): Promise<void> {
+}, money: { cancelFee?: number; refundAmount?: number } = {}): Promise<void> {
   if (!isLineConfigured()) return;
   try {
     const templates = await getNotificationTemplates();
     if (!templates.enabled) return;
     const lineUserId = await resolveLineUserId(checkinData.userId);
     if (!lineUserId) return;
+    // キャンセル料・返金額は、管理画面で文面を変えていても必ず伝わるよう、文面の後ろに足す
+    const fee = Number(money.cancelFee) || 0;
+    const refunded = Number(money.refundAmount) || 0;
+    const moneyLine =
+      fee > 0
+        ? `\n\nキャンセル料: ${fee.toLocaleString()}円（利用開始の24時間前を過ぎたため、利用料の100%）`
+        : refunded > 0
+          ? `\n\n返金額: ${refunded.toLocaleString()}円（カード会社・PayPayへの反映まで数日かかる場合があります）`
+          : '';
     const text = render(templates.bookingCancelled, {
       location: LOCATION_NAMES[checkinData.location || ''] || checkinData.location || '',
       facility: FACILITY_NAMES[checkinData.facilityType || ''] || checkinData.facilityType || '',
       date: checkinData.date || '',
       time: formatTime(checkinData.startTime, checkinData.duration),
     });
-    await sendTextMessage(lineUserId, text);
+    await sendTextMessage(lineUserId, text + moneyLine);
   } catch (e) {
     console.error('notifyBookingCancelled error:', e);
   }

@@ -111,38 +111,39 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
 
     // DELETE: チェックインキャンセル
     if (req.method === 'DELETE') {
-      // キャンセル可能かチェック
-      // 条件A: 利用日の前日まで（日本時間JST=UTC+9で利用日0:00より前）
-      // 条件B: 申込から1時間以内なら、いつでもキャンセル可能（誤予約の救済）
-      const now = new Date();
-      const startOfUsageDayJst = new Date(`${checkinData.date}T00:00:00+09:00`);
-      const beforeUsageDay = now < startOfUsageDayJst;
-
-      const createdAt = checkinData.createdAt ? new Date(checkinData.createdAt) : null;
-      const withinGracePeriod = createdAt
-        ? now.getTime() - createdAt.getTime() <= 60 * 60 * 1000
-        : false;
-
-      if (!beforeUsageDay && !withinGracePeriod) {
-        return res.status(400).json({
-          error: 'キャンセル期限を過ぎています（前日まで／お申込みから1時間以内は可能です）',
-        });
-      }
-
       if (checkinData.status === 'CANCELLED') {
         return res.status(400).json({ error: 'この予約は既にキャンセル済みです' });
       }
 
-      // Stripe 自動返金（失敗したらキャンセル自体を止め、再試行できるようにする）
-      const { refundCheckin } = await import('../../server-lib/refund.js');
-      let refund: Awaited<ReturnType<typeof refundCheckin>>;
-      try {
-        refund = await refundCheckin(id, checkinData);
-      } catch (e) {
-        console.error('Refund error:', e);
-        return res.status(500).json({
-          error: '返金処理に失敗したため、キャンセルできませんでした。時間をおいて再度お試しいただくか、施設までお問い合わせください',
+      // キャンセル料の決まり（server-lib/cancelPolicy）:
+      // 利用開始の 24 時間前までは無料（全額返金）。それを過ぎると 100%（返金なし）。開始後はキャンセル不可
+      const { quoteCancel } = await import('../../server-lib/cancelPolicy.js');
+      const quote = quoteCancel(checkinData);
+      if (!quote.canCancel) {
+        return res.status(400).json({ error: '利用開始時刻を過ぎているため、キャンセルできません' });
+      }
+      // キャンセル料がかかるのに、画面で料金の確認を済ませていない（確認中に無料の期限をまたいだ等）ときは、
+      // 何もせずに金額を返して、もう一度確認してもらう
+      if (quote.fee > 0 && req.query.acceptFee !== '1') {
+        return res.status(409).json({
+          error: `無料でキャンセルできる期限（利用開始の24時間前）を過ぎているため、キャンセル料 ¥${quote.fee.toLocaleString()}（利用料の100%）がかかります`,
+          code: 'CANCEL_FEE_REQUIRED',
+          cancelFee: quote.fee,
         });
+      }
+
+      // Stripe 自動返金（失敗したらキャンセル自体を止め、再試行できるようにする）。キャンセル料の分は返金しない
+      const { refundCheckin } = await import('../../server-lib/refund.js');
+      let refund: Awaited<ReturnType<typeof refundCheckin>> = { refunded: false, reason: 'cancel_fee' };
+      if (quote.refund > 0) {
+        try {
+          refund = await refundCheckin(id, checkinData, quote.refund);
+        } catch (e) {
+          console.error('Refund error:', e);
+          return res.status(500).json({
+            error: '返金処理に失敗したため、キャンセルできませんでした。時間をおいて再度お試しいただくか、施設までお問い合わせください',
+          });
+        }
       }
 
       // 発行済みの暗証番号（RemoteLock）を無効化
@@ -160,6 +161,8 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
         status: 'CANCELLED',
         updatedAt: new Date().toISOString(),
         cancelledAt: new Date().toISOString(),
+        // キャンセル料（税込）。0 より大きい予約は、キャンセル後も利用日の売上に「キャンセル料」として数える
+        cancelFee: quote.fee,
         ...(refund.refunded
           ? { refundId: refund.refundId, refundAmount: refund.amount, refundedAt: new Date().toISOString() }
           : {}),
@@ -168,7 +171,10 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
       // キャンセル完了をLINEで通知
       try {
         const { notifyBookingCancelled } = await import('../../server-lib/notify.js');
-        await notifyBookingCancelled(checkinData as Parameters<typeof notifyBookingCancelled>[0]);
+        await notifyBookingCancelled(checkinData as Parameters<typeof notifyBookingCancelled>[0], {
+          cancelFee: quote.fee,
+          refundAmount: refund.refunded ? refund.amount ?? 0 : 0,
+        });
       } catch (e) {
         console.error('notify error (cancel):', e);
       }
@@ -177,6 +183,7 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
         message: 'Cancelled successfully',
         refunded: refund.refunded,
         refundAmount: refund.amount ?? 0,
+        cancelFee: quote.fee,
       });
     }
 

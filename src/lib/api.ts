@@ -18,7 +18,8 @@ const getHeaders = (): HeadersInit => {
 const handleResponse = async <T>(response: Response): Promise<T> => {
   if (!response.ok) {
     const error = await response.json().catch(() => ({ error: 'Unknown error' }));
-    throw new Error(error.error || `HTTP ${response.status}`);
+    // code（例: CANCEL_FEE_REQUIRED）と一緒に返ってきた値を、呼び出し側で読めるように付けておく
+    throw Object.assign(new Error(error.error || `HTTP ${response.status}`), { code: error.code, data: error });
   }
   return response.json();
 };
@@ -181,6 +182,8 @@ export interface Checkin {
   groupId?: string;
   recurringType?: string;
   createdAt: string;
+  /** キャンセル料（税込）。利用開始の 24 時間前を過ぎてキャンセルした予約に入る */
+  cancelFee?: number;
 }
 
 export interface CreateCheckinRequest {
@@ -314,8 +317,11 @@ export const checkinApi = {
   getAll: () => api.get<Checkin[]>('/checkins'),
   getById: (id: string) => api.get<Checkin>(`/checkins/${id}`),
   getByGroup: (groupId: string) => api.get<Checkin[]>(`/checkins?groupId=${groupId}`),
-  cancel: (id: string) =>
-    api.delete<{ message: string; refunded?: boolean; refundAmount?: number }>(`/checkins/${id}`),
+  // acceptFee: キャンセル料がかかることを画面で確認済みのときだけ true（未確認だとサーバーは 409 で金額を返す）
+  cancel: (id: string, acceptFee = false) =>
+    api.delete<{ message: string; refunded?: boolean; refundAmount?: number; cancelFee?: number }>(
+      `/checkins/${id}${acceptFee ? '?acceptFee=1' : ''}`
+    ),
   getReceipt: (id: string, recipient?: string) =>
     api.get<{ pdf: string }>(
       `/checkins/${id}?format=receipt${recipient && recipient.trim() ? `&recipient=${encodeURIComponent(recipient.trim())}` : ''}`
@@ -560,11 +566,13 @@ export const adminApi = {
   generateReceipt: (checkinId: string) => api.post<{ pdf: string }>('/admin?action=receipt', { checkinId }),
 
   // 予約一覧（カレンダー用）
-  getCheckins: (params?: { from?: string; to?: string }) => {
+  // withCancelled: キャンセルした予約も含める（経理用CSV・明細CSV用。キャンセル料は売上に数えるため）
+  getCheckins: (params?: { from?: string; to?: string; withCancelled?: boolean }) => {
     const qs = new URLSearchParams();
     qs.set('action', 'checkins');
     if (params?.from) qs.set('from', params.from);
     if (params?.to) qs.set('to', params.to);
+    if (params?.withCancelled) qs.set('withCancelled', '1');
     return api.get<Array<Checkin & { displayName?: string; userId?: string }>>(`/admin?${qs.toString()}`);
   },
 

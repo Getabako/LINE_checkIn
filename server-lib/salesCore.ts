@@ -4,8 +4,15 @@
 
 export type SalesCheckin = Record<string, any>;
 
-/** 売上に数える予約か。予約完了（PAID）だけを数え、キャンセル・未決済は数えない */
-export const isSalesCounted = (c: SalesCheckin): boolean => c.status === 'PAID';
+/** キャンセル料をいただいた予約か（利用開始の 24 時間前を過ぎてからのキャンセル。server-lib/cancelPolicy） */
+export const isCancelFee = (c: SalesCheckin): boolean => c.status === 'CANCELLED' && Number(c.cancelFee) > 0;
+
+/** 売上に数える予約か。予約完了（PAID）と、キャンセル料をいただいたキャンセルを数える。無料のキャンセル・未決済は数えない */
+export const isSalesCounted = (c: SalesCheckin): boolean => c.status === 'PAID' || isCancelFee(c);
+
+/** 売上に数える金額（税込）。予約完了は利用料、キャンセル料をいただいた予約はキャンセル料 */
+export const salesAmount = (c: SalesCheckin): number =>
+  isCancelFee(c) ? Number(c.cancelFee) || 0 : Number(c.totalPrice) || 0;
 
 /** 税込 → 税抜（消費税10%・1件ごとに四捨五入）。経理用CSVと同じ計算 */
 export const toExclTax = (taxIncluded: unknown): number => Math.round((Number(taxIncluded) || 0) / 1.1);
@@ -76,7 +83,7 @@ export function summarizeSales(
     else key = c.date || 'UNKNOWN';
     if (!sales[key]) sales[key] = { count: 0, total: 0 };
     sales[key].count++;
-    sales[key].total += Number(c.totalPrice) || 0;
+    sales[key].total += salesAmount(c);
   }
   // その他の売上（イベント参加費など）も同じ区切りに足す
   let otherAmount = 0;
@@ -94,7 +101,7 @@ export function summarizeSales(
   return {
     sales,
     totalCount: counted.length + otherSales.length,
-    totalAmount: counted.reduce((s, c) => s + (Number(c.totalPrice) || 0), 0) + otherAmount,
+    totalAmount: counted.reduce((s, c) => s + salesAmount(c), 0) + otherAmount,
     otherCount: otherSales.length,
     otherAmount,
   };
@@ -128,7 +135,7 @@ export const USAGE_SALES_HEADER = [
 /**
  * RPA 用の売上CSV（利用日で数える版）の行。見出し行を含み、合計行は付けない。
  * 入っているのは売上に数えるものだけなので、RPA 側で行を除外する必要はない。
- * 「売上種別」は 施設利用（予約）か、その他の売上の種別（イベント参加費・登録料・更新料・月会費・その他）。
+ * 「売上種別」は 施設利用（予約）・キャンセル料（利用開始の 24 時間前を過ぎてキャンセルされた予約）か、その他の売上の種別（イベント参加費・登録料・更新料・月会費・その他）。
  * その他の売上は「利用日」に計上日、「予約者」にメモが入り、施設・開始時刻・利用時間・会員区分は空。
  * 同じ期間の 金額（税込）の合計 ＝ 売上タブの合計、同じ日の合計 ＝ 売上タブの日別の金額。
  */
@@ -147,15 +154,15 @@ export function buildUsageSalesRows(
     body.push([
       c.date || '',
       LOCATION_NAMES[c.location] || c.location || '',
-      '施設利用',
+      isCancelFee(c) ? 'キャンセル料' : '施設利用',
       FACILITY_NAMES[c.facilityType] || c.facilityType || '',
       c.startTime || '',
       c.duration ? `${c.duration}時間` : '',
       names.get(c.userId) || c.displayName || '',
       c.memberTypeName || '一般',
       paymentLabel(c),
-      String(Number(c.totalPrice) || 0),
-      String(toExclTax(c.totalPrice)),
+      String(salesAmount(c)),
+      String(toExclTax(salesAmount(c))),
       c.id,
     ]);
   }

@@ -9,6 +9,7 @@ import { Button } from '../../components/common/Button';
 import { checkinApi, Checkin, MemberType, UserMembership, membershipApi } from '../../lib/api';
 import { getLocationName, LOCATION_FACILITIES } from '../../lib/locations';
 import { calculateEndTime } from '../../lib/price';
+import { quoteCancel } from '../../lib/cancelPolicy';
 import clsx from 'clsx';
 
 const FacilityIcon: React.FC<{ name: string; className?: string }> = ({ name, className }) => {
@@ -139,15 +140,39 @@ export const ReservationsPage: React.FC = () => {
     fetchCheckins();
   }, [fetchCheckins]);
 
-  const handleCancel = async (id: string) => {
-    if (!confirm('この予約をキャンセルしますか？\nお支払い済みの料金は自動で返金されます。')) return;
+  // キャンセル料の決まり（lib/cancelPolicy）: 利用開始の 24 時間前までは無料、過ぎると利用料の 100%
+  const feeConfirmText = (fee: number) =>
+    `利用開始の24時間前を過ぎているため、キャンセル料 ¥${fee.toLocaleString()}（利用料の100%）がかかります。\nこの予約をキャンセルしますか？`;
 
-    setCancellingId(id);
+  const handleCancel = async (checkin: Checkin) => {
+    const quote = quoteCancel(checkin);
+    const withFee = quote.fee > 0;
+    if (
+      !confirm(
+        withFee
+          ? feeConfirmText(quote.fee)
+          : 'この予約をキャンセルしますか？\nお支払い済みの料金は全額、自動で返金されます。'
+      )
+    )
+      return;
+
+    setCancellingId(checkin.id);
     setError(null);
     try {
-      const result = await checkinApi.cancel(id);
+      let result;
+      try {
+        result = await checkinApi.cancel(checkin.id, withFee);
+      } catch (err) {
+        // 確認しているあいだに無料の期限を過ぎたとき: サーバーが返した金額でもう一度確認する
+        const e = err as { code?: string; data?: { cancelFee?: number } };
+        if (e.code !== 'CANCEL_FEE_REQUIRED') throw err;
+        if (!confirm(feeConfirmText(e.data?.cancelFee ?? 0))) return;
+        result = await checkinApi.cancel(checkin.id, true);
+      }
       await fetchCheckins();
-      if (result?.refunded) {
+      if (result?.cancelFee) {
+        alert(`キャンセルしました。キャンセル料は ¥${result.cancelFee.toLocaleString()} です。`);
+      } else if (result?.refunded) {
         alert(`キャンセルしました。¥${(result.refundAmount ?? 0).toLocaleString()} を返金しました。\n（カード会社・PayPayへの反映まで数日かかる場合があります）`);
       }
     } catch (err) {
@@ -165,16 +190,24 @@ export const ReservationsPage: React.FC = () => {
     });
   };
 
-  // キャンセル可否: 前日まで or 申込から1時間以内（サーバー側の判定と一致させる）
-  const canCancel = (checkin: Checkin): boolean => {
-    if (checkin.status !== 'PAID' && checkin.status !== 'PENDING') return false;
-    const nowT = new Date();
-    const startOfUsageDayJst = new Date(`${checkin.date}T00:00:00+09:00`);
-    const beforeUsageDay = nowT < startOfUsageDayJst;
-    const withinGrace = checkin.createdAt
-      ? nowT.getTime() - new Date(checkin.createdAt).getTime() <= 60 * 60 * 1000
-      : false;
-    return beforeUsageDay || withinGrace;
+  // キャンセル可否: 利用開始時刻の前まで（サーバー側の判定と一致させる）
+  const canCancel = (checkin: Checkin): boolean => quoteCancel(checkin).canCancel;
+
+  // 予約カードに出す、キャンセル料の一言（無料の期限／いまはキャンセル料がかかる／いただいたキャンセル料）
+  const cancelNote = (checkin: Checkin): { text: string; warn: boolean } | null => {
+    if (checkin.status === 'CANCELLED') {
+      return (checkin.cancelFee ?? 0) > 0
+        ? { text: `キャンセル料 ¥${(checkin.cancelFee ?? 0).toLocaleString()}`, warn: true }
+        : null;
+    }
+    const quote = quoteCancel(checkin);
+    if (!quote.canCancel || checkin.status !== 'PAID' || !(checkin.totalPrice > 0)) return null;
+    if (quote.free && quote.freeUntil) {
+      // 期限は「この時刻より前」なので、表示は 1 分前（開始 13:00 なら前日 12:59 まで）
+      const last = new Date(new Date(quote.freeUntil).getTime() - 60 * 1000);
+      return { text: `${format(last, 'M月d日(E) HH:mm', { locale: ja })} までキャンセル無料`, warn: false };
+    }
+    return { text: 'いまキャンセルすると料金の100%がかかります', warn: true };
   };
 
   const openReceiptModal = (checkin: Checkin) => {
@@ -315,6 +348,13 @@ export const ReservationsPage: React.FC = () => {
               </div>
             )}
 
+            {/* キャンセル料の案内 */}
+            {cancelNote(checkin) && (
+              <p className={clsx('mt-2 text-xs leading-relaxed', cancelNote(checkin)!.warn ? 'text-red-500 font-semibold' : 'text-gray-500')}>
+                {cancelNote(checkin)!.text}
+              </p>
+            )}
+
             {/* 料金 */}
             <div className="mt-2 flex items-center justify-between gap-2">
               <span className="text-sm font-bold text-primary-700">¥{checkin.totalPrice.toLocaleString()}</span>
@@ -335,7 +375,7 @@ export const ReservationsPage: React.FC = () => {
                 )}
                 {canCancel(checkin) && (
                   <button
-                    onClick={() => handleCancel(checkin.id)}
+                    onClick={() => handleCancel(checkin)}
                     disabled={cancellingId === checkin.id}
                     className="flex items-center gap-1 px-3 py-1.5 text-xs font-semibold text-red-500 bg-red-50 rounded-lg hover:bg-red-100 transition-colors disabled:opacity-50"
                   >

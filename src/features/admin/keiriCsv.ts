@@ -15,6 +15,14 @@ export type KeiriCheckin = Checkin & {
   isInvoicePayment?: boolean;
 };
 
+// キャンセル料をいただいた予約（利用開始の 24 時間前を過ぎてからのキャンセル）。数え方は server-lib/salesCore と同じにする
+const isCancelFee = (c: KeiriCheckin): boolean => c.status === 'CANCELLED' && (c.cancelFee ?? 0) > 0;
+// 売上に数える金額（税込）: 予約完了は利用料、キャンセル料をいただいた予約はキャンセル料、それ以外は 0
+const salesAmount = (c: KeiriCheckin): number =>
+  c.status === 'PAID' ? c.totalPrice || 0 : isCancelFee(c) ? c.cancelFee || 0 : 0;
+const CANCEL_FEE_NOTE = 'キャンセル料';
+const CANCEL_FEE_SUBTOTAL = 'キャンセル料　小計（上記合計に含む）';
+
 const WEEKDAY_LABELS = ['日', '月', '火', '水', '木', '金', '土'];
 
 // 平日 昼/夜 の境界（ASP・やばせ共通で 17:00）
@@ -153,12 +161,16 @@ export const buildGeneralDetail = (
 
   const rows: Row[] = [[title], header];
   let sumExcl = 0;
+  let feeExcl = 0;
   for (const c of items) {
     const paid = c.status === 'PAID';
+    const fee = isCancelFee(c);
+    // キャンセルした予約は利用していないので時間数は 0。キャンセル料をいただいた分だけ金額に出す
     const buckets = paid ? splitHours(c.date, c.startTime, c.duration) : { weekdayDay: 0, weekdayNight: 0, sat: 0, sun: 0, holiday: 0, total: 0 };
-    const amountExcl = paid ? toExcl(c.totalPrice) : 0;
+    const amountExcl = toExcl(salesAmount(c));
     sumExcl += amountExcl;
-    const note = c.isInvoicePayment ? '請求書払い' : '';
+    if (fee) feeExcl += amountExcl;
+    const note = [fee ? CANCEL_FEE_NOTE : '', c.isInvoicePayment ? '請求書払い' : ''].filter(Boolean).join('・');
     const common: Row = [
       statusLabel(c.status),
       facilityLabel(c.facilityType),
@@ -171,7 +183,7 @@ export const buildGeneralDetail = (
       numCell(buckets.sun),
       numCell(buckets.holiday),
       numCell(buckets.total),
-      paid ? amountExcl : 0,
+      amountExcl,
       note,
     ];
     const head: Row = isAsp
@@ -185,6 +197,11 @@ export const buildGeneralDetail = (
   totalRow[0] = '合計';
   totalRow.push(sumExcl, '');
   rows.push(totalRow);
+  // キャンセル料の小計（上の合計の内数）
+  const feeRow: Row = new Array(totalCols).fill('');
+  feeRow[0] = CANCEL_FEE_SUBTOTAL;
+  feeRow.push(feeExcl, '');
+  rows.push(feeRow);
 
   return { filename: `${location}_一般明細_${label}.csv`, rows };
 };
@@ -214,6 +231,7 @@ export const buildRecurringDetail = (
 
   const rows: Row[] = [[title], header];
   let grandBilled = 0;
+  let grandFee = 0;
   for (const groupName of Array.from(groups.keys()).sort((a, b) => a.localeCompare(b, 'ja'))) {
     const list = groups.get(groupName)!.sort((a, b) => (a.date + a.startTime).localeCompare(b.date + b.startTime));
     rows.push([`▶ ${groupName}`]);
@@ -221,10 +239,14 @@ export const buildRecurringDetail = (
     for (const c of list) {
       const paid = c.status === 'PAID';
       const buckets = paid ? splitHours(c.date, c.startTime, c.duration) : { weekdayDay: 0, weekdayNight: 0, sat: 0, sun: 0, holiday: 0, total: 0 };
-      const normalExcl = paid ? toExcl(c.originalPrice ?? c.totalPrice) : 0;
-      const discountExcl = paid ? toExcl((c.memberDiscount ?? 0) + (c.couponDiscount ?? 0)) : 0;
-      const billedExcl = paid ? toExcl(c.totalPrice) : 0;
+      const fee = isCancelFee(c);
+      // キャンセル料は割引後の請求額に対してかかるので、通常利用料・割引額は予約完了と同じ見せ方にする
+      const counted = paid || fee;
+      const normalExcl = counted ? toExcl(c.originalPrice ?? c.totalPrice) : 0;
+      const discountExcl = counted ? toExcl((c.memberDiscount ?? 0) + (c.couponDiscount ?? 0)) : 0;
+      const billedExcl = toExcl(salesAmount(c));
       groupBilled += billedExcl;
+      if (fee) grandFee += billedExcl;
       rows.push([
         c.date,
         dowLabel(c.date),
@@ -240,10 +262,10 @@ export const buildRecurringDetail = (
         numCell(buckets.sun),
         numCell(buckets.holiday),
         numCell(buckets.total),
-        paid ? normalExcl : 0,
-        paid ? discountExcl : 0,
-        paid ? billedExcl : 0,
-        c.isInvoicePayment ? '請求書払い' : '',
+        normalExcl,
+        discountExcl,
+        billedExcl,
+        [fee ? CANCEL_FEE_NOTE : '', c.isInvoicePayment ? '請求書払い' : ''].filter(Boolean).join('・'),
       ]);
     }
     // 団体小計
@@ -258,6 +280,11 @@ export const buildRecurringDetail = (
   grand[3] = '合計';
   grand.push(grandBilled, '');
   rows.push(grand);
+  // キャンセル料の小計（上の合計の内数）
+  const feeRow: Row = new Array(16).fill('');
+  feeRow[3] = CANCEL_FEE_SUBTOTAL;
+  feeRow.push(grandFee, '');
+  rows.push(feeRow);
 
   return { filename: `${location}_定期明細_${label}.csv`, rows };
 };
@@ -305,9 +332,10 @@ export const buildOtherSalesDetail = (otherSales: KeiriOtherSale[], from: string
 
 export const buildMonthlySummary = (checkins: KeiriCheckin[], from: string, otherSales: KeiriOtherSale[] = []): KeiriFile => {
   const label = periodLabel(from);
-  const paidOnly = checkins.filter((c) => c.status === 'PAID');
+  // 予約完了と、キャンセル料をいただいたキャンセルを数える（明細の合計と同じ）
+  const paidOnly = checkins.filter((c) => c.status === 'PAID' || isCancelFee(c));
   const sumExcl = (pred: (c: KeiriCheckin) => boolean): number =>
-    paidOnly.filter(pred).reduce((s, c) => s + toExcl(c.totalPrice), 0);
+    paidOnly.filter(pred).reduce((s, c) => s + toExcl(salesAmount(c)), 0);
 
   const yabaseGeneral = sumExcl((c) => c.location === 'YABASE' && !isRecurringMember(c.memberTypeName));
   const yabaseRecurring = sumExcl((c) => c.location === 'YABASE' && isRecurringMember(c.memberTypeName));

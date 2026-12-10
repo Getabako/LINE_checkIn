@@ -775,8 +775,11 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
       const snapshot = await query.get();
       const allCheckins = snapshot.docs.map((doc) => ({ id: doc.id, ...doc.data() })) as Array<Record<string, unknown>>;
 
+      // カレンダーには有効な予約だけを出す。経理用CSV・明細CSVは withCancelled=1 を付けて、
+      // キャンセルした予約（キャンセル料をいただいた分は売上に数える）も受け取る
+      const withCancelled = req.query.withCancelled === '1';
       const checkins = allCheckins.filter((c) =>
-        c.status === 'PENDING' || c.status === 'PAID'
+        c.status === 'PENDING' || c.status === 'PAID' || (withCancelled && c.status === 'CANCELLED')
       );
 
       // ユーザー名を付与
