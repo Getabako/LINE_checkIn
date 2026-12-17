@@ -2,10 +2,13 @@
 // 先方の売上集計表と突き合わせて、アプリの出力が同じ数字になるかを確かめるためのもの（DB には触らない）。
 //   npx tsx scripts/labola-compare.cts <作業フォルダ> [YYYY-MM]
 //   作業フォルダ/in/ に LaBOLA の予約一覧（UTF-8 に直した asp_yoyaku_*.csv / yabase_yoyaku_*.csv）と、
-//   あれば billing.json（{"ASP:00280": "請求先の名前", ...}）を置く。結果は 作業フォルダ/app.json
+//   あれば billing.json（{"ASP:00280": "請求先の名前", ...}）、
+//   refunds.json（全額返金した予約 {"YABASE:2236": "返金日 YYYY-MM-DD（分からなければ空）"}）、
+//   LaBOLA の売上一覧（asp_sales_*.csv / yabase_sales_*.csv。会員費＝登録料／更新料を「その他の売上」として読む）を置く。
+//   結果は 作業フォルダ/app.json
 import fs from 'node:fs';
 import * as holidayJpModule from '@holiday-jp/holiday_jp';
-import { buildGeneralDetail, buildRecurringDetail, buildPaymentDetail, buildMonthlySummary } from '../src/features/admin/keiriCsv';
+import { buildGeneralDetail, buildRecurringDetail, buildPaymentDetail, buildMonthlySummary, buildPrepaidList } from '../src/features/admin/keiriCsv';
 const holidayJp: any = (holidayJpModule as any).default ?? holidayJpModule;
 const DIR = process.argv[2];
 const MONTH = process.argv[3] || '2026-11';
@@ -24,8 +27,11 @@ function parseCsv(text: string): string[][] {
   return rows;
 }
 const load = (f: string) => { const r = parseCsv(fs.readFileSync(`${DIR}/in/${f}`, 'utf8')); const h = r[0]; return r.slice(1).filter((x) => x.length > 1).map((x) => Object.fromEntries(h.map((k, i) => [k, x[i] ?? '']))); };
-const findFile = (prefix: string) => fs.readdirSync(`${DIR}/in`).find((f) => f.startsWith(prefix) && f.includes('yoyaku'))!;
-const BILLING: Record<string, string> = fs.existsSync(`${DIR}/in/billing.json`) ? JSON.parse(fs.readFileSync(`${DIR}/in/billing.json`, 'utf8')) : {};
+const findFile = (prefix: string, kind = 'yoyaku') => fs.readdirSync(`${DIR}/in`).find((f) => f.startsWith(prefix) && f.includes(kind));
+const readJson = (f: string) => (fs.existsSync(`${DIR}/in/${f}`) ? JSON.parse(fs.readFileSync(`${DIR}/in/${f}`, 'utf8')) : {});
+const BILLING: Record<string, string> = readJson('billing.json');
+// LaBOLA では「予約完了・支払い済み」のまま、決済会社の画面で全額返金した予約
+const REFUNDS: Record<string, string> = readJson('refunds.json');
 
 // 本番の料金表・会員区分（2026-12-10 時点。S-01 の割引は体育館だけ、マンスリーサブスク会員はトレーニングルーム無料）
 const PRICE: any = {"ASP":{"GYM":{"WEEKDAY":{"DAYTIME":2200,"EVENING":2750},"WEEKEND":{"DAYTIME":2750,"EVENING":2750}},"TRAINING_PRIVATE":{"WEEKDAY":{"ALLDAY":2200},"WEEKEND":{"ALLDAY":2200}},"TRAINING_SHARED":{"WEEKDAY":{"ALLDAY":550},"WEEKEND":{"ALLDAY":550}}},"YABASE":{"GYM":{"WEEKDAY":{"DAYTIME":1650,"EVENING":2200},"WEEKEND":{"DAYTIME":2200,"EVENING":2200}}}};
@@ -66,7 +72,7 @@ const isoOf = (s: string) => { const m = /(\d{4})年(\d{1,2})月(\d{1,2})日\s*(
 
 const checkins: any[] = [];
 for (const [location, prefix] of [['ASP', 'asp_'], ['YABASE', 'yabase_']] as const) {
-  for (const r of load(findFile(prefix))) {
+  for (const r of load(findFile(prefix)!)) {
     const date = r['日付'].replace(/\//g, '-');
     const status = r['予約ステータス'].trim();
     // 削除した予約はアプリに残らない（管理画面の削除は行ごと消える）
@@ -75,7 +81,9 @@ for (const [location, prefix] of [['ASP', 'asp_'], ['YABASE', 'yabase_']] as con
     const start = hourOf(r['開始時間']); const duration = hourOf(r['終了時間']) - start;
     const code = memberCodeOf(r['顧客タイプ']);
     const memberType = code === 'GENERAL' ? undefined : TYPES[code];
-    const prepaid = /クレジット|PayPay/i.test(r['支払い方法'] || '');
+    // カード決済ができず銀行振込に切り替えて、もう入金済みの予約（11月は ASP 11/1 樹様）は、請求書払いではなく支払い済みとして扱う
+    // （経理はふだんどおり受注に入れる。新システムでは決済が通らないと予約が成立しないので起きない）
+    const prepaid = /クレジット|PayPay/i.test(r['支払い方法'] || '') || (/銀行振込/.test(r['支払い方法'] || '') && r['入金ステータス'].trim() === '支払い済み');
     const price = computePrice(location, facilityType, date, start, duration, memberType);
     const paidAmount = Number(String(r['金額'] || '').replace(/[^0-9]/g, '')) || 0;
     const useCard = prepaid && paidAmount > 0;
@@ -85,13 +93,18 @@ for (const [location, prefix] of [['ASP', 'asp_'], ['YABASE', 'yabase_']] as con
     // #2214（ASP）は動作確認用のダミー予約で、集計表でも 0 円に直してあるので料金なしにする
     const dummy = location === 'ASP' && r['予約番号'] === '2214';
     const fee = status === 'キャンセル' && r['入金ステータス'].trim() === '支払い済み' && !dummy ? paidAmount : 0;
+    const refundKey = `${location}:${r['予約番号']}`;
+    const refunded = status === '予約完了' && refundKey in REFUNDS;
     checkins.push({
       id: `${location}-${r['予約番号']}`, laboraReservationNo: r['予約番号'], location, facilityType, date,
       startTime: `${String(start).padStart(2, '0')}:00`, duration,
       totalPrice, originalPrice: useCard ? paidAmount : price.original,
       memberDiscount: useCard ? 0 : Math.max(0, price.original - price.total), couponDiscount: 0,
       memberTypeName: memberType?.name || null,
-      status: status === '予約完了' ? 'PAID' : 'CANCELLED', cancelFee: fee,
+      status: status === '予約完了' && !refunded ? 'PAID' : 'CANCELLED', cancelFee: fee,
+      // 管理画面の「全額返金」と同じ形（キャンセル・キャンセル料 0・返金額・返金日）
+      ...(refunded ? { refundByAdmin: true, refundAmount: totalPrice, refundedAt: REFUNDS[refundKey] ? new Date(`${REFUNDS[refundKey]}T12:00:00+09:00`).toISOString() : '' } : {}),
+      peopleCount: Number(r['利用人数']) || null,
       isInvoicePayment: !prepaid, paymentMethod: prepaid ? 'LABOLA_CARD' : 'INVOICE', laboraPaymentMethod: r['支払い方法'] || '',
       displayName: (r['表示名／チーム名'] || r['名前']).trim(), userName: r['名前'].trim(),
       billingName: BILLING[`${location}:${r['会員番号']}`] || '',
@@ -99,12 +112,32 @@ for (const [location, prefix] of [['ASP', 'asp_'], ['YABASE', 'yabase_']] as con
     });
   }
 }
-const first = `${MONTH}-01`;
-const files: Record<string, any> = { '月次サマリー': buildMonthlySummary(checkins, first, []).rows };
-for (const [loc, name] of [['YABASE', 'やばせ'], ['ASP', 'ASP']] as const) {
-  files[`${name}_一般明細`] = buildGeneralDetail(checkins, loc, first).rows;
-  files[`${name}_定期明細`] = buildRecurringDetail(checkins, loc, first).rows;
-  files[`${name}_入金予定明細`] = buildPaymentDetail(checkins, [], loc, first).rows;
+// 登録料／更新料（LaBOLA の売上一覧の「会員費」）。アプリでは月額の決済から自動で「その他の売上」に入る
+const otherSales: any[] = [];
+for (const [location, prefix] of [['ASP', 'asp_'], ['YABASE', 'yabase_']] as const) {
+  const f = findFile(prefix, 'sales');
+  if (!f) continue;
+  for (const r of load(f)) {
+    if (r['部門'] !== '会員費') continue;
+    const at = isoOf(r['売上日時']);
+    otherSales.push({
+      id: `labora-${location}-${otherSales.length}`,
+      date: new Date(new Date(at).getTime() + 9 * 3600e3).toISOString().slice(0, 10),
+      location,
+      category: r['内容'] === '登録料' ? 'REGISTRATION_FEE' : 'RENEWAL_FEE',
+      amount: Number(String(r['金額']).replace(/[^0-9]/g, '')) || 0,
+      payMethod: /クレジット/.test(r['支払い方法']) ? 'オンライン決済' : r['支払い方法'],
+      memo: `${r['品目']}／${r['顧客']}`,
+    });
+  }
 }
+const first = `${MONTH}-01`;
+const files: Record<string, any> = { '月次サマリー': buildMonthlySummary(checkins, first, otherSales).rows };
+for (const [loc, name] of [['YABASE', 'やばせ'], ['ASP', 'ASP']] as const) {
+  files[`${name}_一般明細`] = buildGeneralDetail(checkins, loc, first, otherSales).rows;
+  files[`${name}_定期明細`] = buildRecurringDetail(checkins, loc, first).rows;
+  files[`${name}_入金予定明細`] = buildPaymentDetail(checkins, otherSales, loc, first).rows;
+}
+files['決済済み未利用'] = buildPrepaidList(checkins, first).rows;
 fs.writeFileSync(`${DIR}/app.json`, JSON.stringify({ month: MONTH, files }, null, 1));
 for (const r of files['月次サマリー'].slice(0, 12)) console.log(r.slice(0, 5).join(' | '));

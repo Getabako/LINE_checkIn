@@ -10,7 +10,7 @@ import { Loading } from '../../components/common/Loading';
 import { adminApi, Event, SalesData, OtherSale, Announcement, AnnouncementPriority, MemberType, UserMembership, DiscountType, Coupon, LocationId, NotificationTemplates, FacilityProfiles, PriceTable, AdminUser, AdminMember, StaffAccess, StaffAccessKind, StaffDoor, Weekday } from '../../lib/api';
 import { isHoliday as isJpHoliday } from '@holiday-jp/holiday_jp';
 import { getLocationName, getFacilityName, LOCATIONS, LOCATION_FACILITIES } from '../../lib/locations';
-import { buildGeneralDetail, buildRecurringDetail, buildMonthlySummary, buildPaymentDetail, OTHER_SALE_CATEGORIES, OTHER_SALE_PAY_METHODS, KeiriCheckin } from './keiriCsv';
+import { buildGeneralDetail, buildRecurringDetail, buildMonthlySummary, buildPaymentDetail, buildPrepaidList, OTHER_SALE_CATEGORIES, OTHER_SALE_PAY_METHODS, KeiriCheckin } from './keiriCsv';
 import { CalendarTab } from './CalendarTab';
 import { LaboraReservationImport, LinkLineAccountModal } from './LaboraReservationImport';
 import clsx from 'clsx';
@@ -326,7 +326,7 @@ const SalesTab: React.FC = () => {
     return { checkins, otherSales, first };
   };
   const handleKeiriCsv = async (
-    kind: 'general' | 'recurring' | 'payment' | 'summary',
+    kind: 'general' | 'recurring' | 'payment' | 'summary' | 'prepaid',
     loc?: LocationId
   ) => {
     const key = `${kind}_${loc || ''}`;
@@ -335,7 +335,9 @@ const SalesTab: React.FC = () => {
       const { checkins, otherSales, first } = await loadKeiriData();
       const file =
         kind === 'general'
-          ? buildGeneralDetail(checkins, loc!, first)
+          ? buildGeneralDetail(checkins, loc!, first, otherSales)
+          : kind === 'prepaid'
+          ? buildPrepaidList(checkins, first)
           : kind === 'recurring'
           ? buildRecurringDetail(checkins, loc!, first)
           : kind === 'payment'
@@ -359,10 +361,11 @@ const SalesTab: React.FC = () => {
       const sections: { title: string; rows: (string | number)[][] }[] = [];
       sections.push({ title: '【月次サマリー】', rows: buildMonthlySummary(checkins, first, otherSales).rows });
       for (const loc of ['YABASE', 'ASP'] as LocationId[]) {
-        sections.push({ title: `【${getLocationName(loc)} 一般利用明細】`, rows: buildGeneralDetail(checkins, loc, first).rows });
+        sections.push({ title: `【${getLocationName(loc)} 一般利用明細】`, rows: buildGeneralDetail(checkins, loc, first, otherSales).rows });
         sections.push({ title: `【${getLocationName(loc)} 定期利用明細】`, rows: buildRecurringDetail(checkins, loc, first).rows });
         sections.push({ title: `【${getLocationName(loc)} 入金予定明細】`, rows: buildPaymentDetail(checkins, otherSales, loc, first).rows });
       }
+      sections.push({ title: '【決済済み・未利用（前受金）】', rows: buildPrepaidList(checkins, first).rows });
 
       const combined: (string | number)[][] = [];
       sections.forEach((s, i) => {
@@ -505,6 +508,14 @@ const SalesTab: React.FC = () => {
               >
                 <FiDownload className="w-4 h-4" />
                 {keiriBusy === 'summary_' ? '生成中...' : '月次サマリー'}
+              </button>
+              <button
+                onClick={() => handleKeiriCsv('prepaid')}
+                disabled={!!keiriBusy}
+                className="w-full flex items-center justify-center gap-2 py-2.5 rounded-lg bg-white border-2 border-primary-500 text-primary-700 text-sm font-semibold disabled:opacity-40"
+              >
+                <FiDownload className="w-4 h-4" />
+                {keiriBusy === 'prepaid_' ? '生成中...' : '決済済み・未利用（月末）'}
               </button>
               <button
                 onClick={handleKeiriCsvAll}
