@@ -289,8 +289,7 @@ export const CompletePage: React.FC = () => {
 
         {/* 完了メッセージ */}
         <div className="text-center animate-fade-in-up">
-          <img src={ILLUST.done} alt="" className="w-44 h-44 mx-auto object-contain mix-blend-multiply animate-bounce-soft" />
-          <h2 className="text-[1.5rem] font-extrabold text-ink">予約が完了しました</h2>
+          <h2 className="mt-2 text-[1.5rem] font-extrabold text-ink">予約が完了しました</h2>
         </div>
 
         {/* 暗証番号 */}

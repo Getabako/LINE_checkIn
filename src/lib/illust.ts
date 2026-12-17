@@ -4,10 +4,8 @@ import type { FacilityType } from './api';
 const BASE = '/images/illust';
 
 export const ILLUST = {
-  hero: `${BASE}/hero.webp`,
   event: `${BASE}/event.webp`,
   calendar: `${BASE}/calendar.webp`,
-  done: `${BASE}/done.webp`,
   empty: `${BASE}/empty.webp`,
   pay: `${BASE}/pay.webp`,
   review: `${BASE}/review.webp`,

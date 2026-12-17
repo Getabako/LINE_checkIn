@@ -9,7 +9,7 @@ import { Button } from '../../components/common/Button';
 import { useCheckinStore } from '../../stores/checkinStore';
 import { useUserStore } from '../../stores/userStore';
 import { mergeLocations, getLocationName, LOCATION_FACILITIES } from '../../lib/locations';
-import { ILLUST, stripEmoji } from '../../lib/illust';
+import { stripEmoji } from '../../lib/illust';
 import { LocationId, Event, Announcement, MemberType, UserMembership, FacilityProfiles, eventApi, announcementApi, membershipApi, facilityApi } from '../../lib/api';
 import clsx from 'clsx';
 
@@ -91,11 +91,7 @@ export const LocationPage: React.FC = () => {
       <main className="px-4 pt-4 pb-32">
         {/* ヒーロー: 絵と 3 ステップで「何ができるか・どう使うか」を伝える */}
         <section className="box overflow-hidden mb-5 animate-fade-in-up">
-          <div className="relative">
-            <img src={ILLUST.hero} alt="" className="w-full aspect-[1536/724] object-cover" />
-            <div className="absolute inset-x-0 bottom-0 h-1/3 bg-gradient-to-t from-white to-transparent" />
-          </div>
-          <div className="px-4 pb-4 -mt-2 relative">
+          <div className="px-4 pt-4 pb-4">
             <h2 className="text-[1.35rem] font-extrabold text-ink text-center">
               スマホで予約、<span className="text-primary-500">番号で入館</span>
             </h2>

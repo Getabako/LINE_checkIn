@@ -112,7 +112,6 @@ export const EventDetailPage: React.FC = () => {
       <main className="px-4 pt-4 pb-32">
         {registered ? (
           <div className="text-center pt-2 animate-fade-in-up">
-            <img src={ILLUST.done} alt="" className="w-44 h-44 mx-auto object-contain mix-blend-multiply" />
             <h2 className="text-[1.5rem] font-extrabold text-ink mb-1">申込み完了</h2>
             <p className="text-ink-soft font-bold">
               {event.price > 0 ? `参加費 ¥${event.price.toLocaleString()} 支払いずみ` : '参加登録しました'}
