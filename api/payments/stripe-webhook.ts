@@ -94,6 +94,14 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
       }
     }
 
+    // ---- Stripe の管理画面で返金されたとき（施設予約） ----
+    // 先方は返金を Stripe の画面で行う。アプリの「全額返金」ボタンやキャンセル時の自動返金と同じ記録を残し、
+    // 経理用CSV の「全額返金」の行・入金予定明細のマイナスの行に出す。アプリから返金した分（metadata.checkinId あり）は記録済みなので触らない
+    if (event.type === 'charge.refunded') {
+      await recordDashboardRefund(stripe, event.data.object as Stripe.Charge);
+      return res.status(200).json({ received: true });
+    }
+
     if (event.type === 'checkout.session.completed') {
       const session = event.data.object as Stripe.Checkout.Session;
       const checkinId = session.metadata?.checkinId;
@@ -209,4 +217,53 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
     }
     return res.status(500).json({ error: 'Webhook handler failed' });
   }
+}
+
+/** Stripe の画面で行われた返金を、その決済の予約に記録する（全額返金のときだけ。一部返金は記録せずログに残す） */
+async function recordDashboardRefund(stripe: Stripe, charge: Stripe.Charge): Promise<void> {
+  const pi = typeof charge.payment_intent === 'string' ? charge.payment_intent : charge.payment_intent?.id;
+  if (!pi) return;
+  const sessions = await stripe.checkout.sessions.list({ payment_intent: pi, limit: 1 });
+  const session = sessions.data[0];
+  if (!session || session.metadata?.kind) return; // イベント参加費・月額会員は別の仕組み
+  const refunds = await stripe.refunds.list({ payment_intent: pi, limit: 100 });
+  const fromDashboard = refunds.data.filter((r) => !r.metadata?.checkinId && r.status !== 'failed' && r.status !== 'canceled');
+  if (!fromDashboard.length) return;
+  const refunded = fromDashboard.reduce((sum, r) => sum + r.amount, 0);
+  const latest = fromDashboard.reduce((a, b) => (b.created > a.created ? b : a));
+
+  const db = getDb();
+  const snap = await db.collection(COLLECTIONS.CHECKINS).where('paymentId', '==', session.id).get();
+  const targets = snap.docs
+    .map((d) => ({ id: d.id, ...(d.data() as Record<string, any>) }) as Record<string, any> & { id: string })
+    .filter((c) => !c.refundByAdmin && (c.status === 'PAID' || (c.status === 'CANCELLED' && Number(c.cancelFee) > 0)));
+  if (!targets.length) return;
+  const amountOf = (c: Record<string, any>) => (c.status === 'CANCELLED' ? Number(c.cancelFee) || 0 : Number(c.totalPrice) || 0);
+  const due = targets.reduce((sum, c) => sum + amountOf(c), 0);
+  if (refunded < due) {
+    console.error(`Webhook: partial refund on ${session.id} (${refunded}/${due}) was not recorded. Record it by hand.`);
+    return;
+  }
+  const refundedAt = new Date(latest.created * 1000).toISOString();
+  const now = new Date().toISOString();
+  const { releaseLockFor } = await import('../../server-lib/lockQueue.js');
+  for (const c of targets) {
+    if (c.status === 'PAID') {
+      await releaseLockFor({ ...c, status: 'CANCELLED' } as Parameters<typeof releaseLockFor>[0]).catch((e) =>
+        console.error('RemoteLock release error (dashboard refund):', e)
+      );
+    }
+    await db.collection(COLLECTIONS.CHECKINS).doc(c.id).update({
+      status: 'CANCELLED',
+      cancelFee: 0,
+      cancelledAt: c.cancelledAt || refundedAt,
+      refundByAdmin: true,
+      refundAmount: amountOf(c),
+      refundedAt,
+      refundId: latest.id,
+      refundedBy: 'stripe-dashboard',
+      updatedAt: now,
+    });
+  }
+  console.log(`Webhook: recorded dashboard refund ${latest.id} for ${targets.length} checkin(s)`);
 }
