@@ -1,6 +1,6 @@
 import type { VercelRequest, VercelResponse } from '@vercel/node';
 import Stripe from 'stripe';
-import { getDb, COLLECTIONS, FieldValue } from '../../server-lib/db.js';
+import { getDb, COLLECTIONS, FieldValue, sql } from '../../server-lib/db.js';
 import { createBooking, isRemoteLockConfigured } from '../../server-lib/remotelock.js';
 
 function generatePinCode(): string {
@@ -59,6 +59,21 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
       if (event.type === 'checkout.session.expired' || event.type === 'checkout.session.async_payment_failed') {
         if (billing.isRegKind(kind) && obj.metadata?.registrationId) {
           await billing.releaseHold(obj.metadata.registrationId);
+        }
+        // 施設予約: 決済が終わらないまま決済画面の期限（30 分）が過ぎた予約を消して、押さえていた枠を空ける。
+        // 決済が済んだ予約（PAID）には触らない
+        if (event.type === 'checkout.session.expired' && !kind) {
+          const ids = String(obj.metadata?.checkinIds || obj.metadata?.checkinId || '')
+            .split(',')
+            .map((v: string) => v.trim())
+            .filter(Boolean);
+          if (ids.length > 0) {
+            const { rows } = await sql<{ id: string }>(
+              `delete from checkins where id = any($1::text[]) and status = 'PENDING' returning id`,
+              [ids]
+            );
+            console.log(`Webhook: released ${rows.length} pending checkin(s) for expired session ${obj.id}`);
+          }
         }
         return res.status(200).json({ received: true });
       }

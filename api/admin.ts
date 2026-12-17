@@ -762,6 +762,56 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
       return res.status(200).json({ message: 'Deleted' });
     }
 
+    // ============ 全額返金（決済のあとに、施設側の都合などで全額を返す） ============
+    // アプリで決済した予約は Stripe で全額を返金する。旧システムで決済した予約（LaBOLA から取り込んだ分）は
+    // 返金を旧システム側で行ってもらい、ここでは記録だけする。
+    // キャンセル料をいただいた予約（キャンセル済み）も、キャンセル料をお返しするときはここで返金する。
+    // 予約は「キャンセル」（キャンセル料 0）にして枠と暗証番号を空ける。売上タブ・RPA用CSV からは外れ、
+    // 経理用CSV の一般明細では合計欄の下の「全額返金」の行、入金予定明細では返金日のマイナスの行に出る。
+    if (action === 'refundCheckin' && req.method === 'POST') {
+      const checkinId = String((req.body || {}).checkinId || '');
+      if (!checkinId) return res.status(400).json({ error: 'Missing checkinId' });
+      const ref = db.collection(COLLECTIONS.CHECKINS).doc(checkinId);
+      const doc = await ref.get();
+      if (!doc.exists) return res.status(404).json({ error: '予約が見つかりません' });
+      const c = { id: checkinId, ...doc.data()! } as Record<string, any> & { id: string };
+      const feeCancelled = c.status === 'CANCELLED' && Number(c.cancelFee) > 0;
+      if (c.status !== 'PAID' && !feeCancelled) return res.status(400).json({ error: '支払い済みの予約だけ返金できます' });
+      if (c.isInvoicePayment || c.paymentMethod === 'INVOICE') {
+        return res.status(400).json({ error: '請求書払いの予約は返金の対象外です（請求を取り消してください）' });
+      }
+      const total = feeCancelled ? Number(c.cancelFee) || 0 : Number(c.totalPrice) || 0;
+      if (!(total > 0)) return res.status(400).json({ error: '0 円の予約は返金できません' });
+
+      const { refundCheckin } = await import('../server-lib/refund.js');
+      let refund: Awaited<ReturnType<typeof refundCheckin>>;
+      try {
+        refund = await refundCheckin(checkinId, { ...c, status: 'PAID', totalPrice: total });
+      } catch (e) {
+        console.error('Refund error (admin):', e);
+        return res.status(500).json({ error: '返金に失敗しました。時間をおいてもう一度お試しください' });
+      }
+      try {
+        const { releaseLockFor } = await import('../server-lib/lockQueue.js');
+        await releaseLockFor({ ...c, status: 'CANCELLED' } as Parameters<typeof releaseLockFor>[0]);
+      } catch (e) {
+        console.error('RemoteLock release error (admin refund):', e);
+      }
+      const now = new Date().toISOString();
+      await ref.update({
+        status: 'CANCELLED',
+        cancelFee: 0,
+        cancelledAt: now,
+        refundByAdmin: true,
+        refundAmount: total,
+        refundedAt: now,
+        refundId: refund.refundId || null,
+        refundedBy: admin.userId,
+        updatedAt: now,
+      });
+      return res.status(200).json({ refunded: refund.refunded, amount: total, onlineRefund: refund.refunded });
+    }
+
     // ============ 予約一覧（カレンダー用） ============
     if (action === 'checkins' && req.method === 'GET') {
       const from = req.query.from as string;

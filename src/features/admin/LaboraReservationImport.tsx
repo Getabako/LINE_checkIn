@@ -67,6 +67,7 @@ const COLUMNS: Record<keyof LaboraReservationRow, string> = {
   email: 'メールアドレス',
   phone: '電話番号',
   mobile: '携帯電話',
+  people: '利用人数',
 };
 const REQUIRED: Array<keyof LaboraReservationRow> = ['reservationNo', 'content', 'date', 'startTime', 'endTime', 'status', 'customerNumber'];
 

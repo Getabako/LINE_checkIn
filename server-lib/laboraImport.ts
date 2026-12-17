@@ -34,6 +34,7 @@ export interface LaboraReservationRow {
   email: string;
   phone: string;
   mobile: string;
+  people?: string;       // 利用人数（経理用CSVの明細に出す）
 }
 
 export interface LaboraImportResult {
@@ -313,7 +314,16 @@ export async function importLaboraReservations(params: {
         const same =
           existing.date === date && existing.startTime === startTime &&
           Number(existing.duration) === duration && existing.facilityType === facilityType;
-        if (same) { result.unchanged++; continue; }
+        if (same) {
+          // 利用人数だけ変わった（または前の取り込みで入れていなかった）ときは書き足す
+          const people = Number(row.people) || null;
+          if (people && Number(existing.peopleCount) !== people) {
+            await checkinsCol.doc(existing.id).update({ peopleCount: people, updatedAt: now });
+            existing.peopleCount = people;
+          }
+          result.unchanged++;
+          continue;
+        }
         // LaBOLA 側で日時が変更された予約: 鍵を作り直す
         await releaseLockFor(existing).catch((e) => console.error('releaseLockFor error:', e));
         const patch = {
@@ -380,6 +390,7 @@ export async function importLaboraReservations(params: {
         importSource: source,
         laboraReservationNo: no,
         laboraPaymentMethod: row.paymentMethod || '',
+        peopleCount: Number(row.people) || null,
         lockState: 'PENDING',
         pinGroup: `labora:${location}:${row.customerNumber}`,
         lockLabel: team,

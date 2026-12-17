@@ -122,6 +122,7 @@ export interface LaboraReservationRow {
   email: string;
   phone: string;
   mobile: string;
+  people?: string; // 利用人数（経理用CSVの明細に出す）
 }
 
 export interface LaboraImportResult {
@@ -665,6 +666,9 @@ export const adminApi = {
   // 予約削除（管理者）
   deleteCheckin: (checkinId: string) =>
     api.delete<void>(`/admin?action=deleteCheckin&checkinId=${checkinId}`),
+  // 全額返金（アプリで決済した予約は Stripe で返金。旧システムで決済した予約は記録だけ）
+  refundCheckin: (checkinId: string) =>
+    api.post<{ refunded: boolean; amount: number; onlineRefund: boolean }>('/admin?action=refundCheckin', { checkinId }),
 
   // スタッフ入館（業者・清掃など、曜日・時間帯限定PIN）
   getStaffAccesses: () => api.get<StaffAccess[]>('/admin?action=staffAccesses'),
