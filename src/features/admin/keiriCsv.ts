@@ -19,6 +19,7 @@ export type KeiriCheckin = Checkin & {
   paymentId?: string | null; // Stripe の決済（cs_ で始まる）
   laboraReservationNo?: string; // LaBOLA から取り込んだ予約の予約番号
   laboraPaymentMethod?: string;
+  importSource?: string; // 'labora:ASP' など（旧システムから取り込んだ予約）
   peopleCount?: number | null; // 利用人数（LaBOLA から取り込んだ予約など、分かるものだけ）
   refundAmount?: number; // 返金した額（税込）
   refundedAt?: string; // 返金した日時（ISO）
@@ -82,6 +83,9 @@ const facilityCategory = (c: KeiriCheckin): string =>
       ? 'トレーニングルーム(無料)'
       : 'トレーニングルーム';
 
+// 旧システム（LaBOLA）で決済済みのまま取り込んだ予約。お金は旧システムの決済で入るので、アプリの入金予定明細には出さない
+export const paidInOldSystem = (c: KeiriCheckin): boolean =>
+  c.paymentMethod === 'LABOLA_CARD' && String(c.importSource || '').startsWith('labora:');
 // 請求書払いか（定期団体の取り込み・管理者登録）。事前に決済した予約（カード・PayPay）は false
 export const isInvoice = (c: KeiriCheckin): boolean => !!c.isInvoicePayment || c.paymentMethod === 'INVOICE';
 // 定期明細に入れる予約: 定期の会員区分で、請求書払いのもの。
@@ -595,6 +599,7 @@ export const collectPaymentLines = (
       if (inMonth(refundDay)) lines.push({ ...base, date: refundDay, content: '全額返金', amount: -(c.refundAmount || c.totalPrice || 0), payStatus: c.refundedAt ? '返金済み' : '返金済み（返金日不明）' });
       continue;
     }
+    if (paidInOldSystem(c)) continue;
     const amount = salesAmount(c);
     if (!(amount > 0)) continue; // 無料の利用・無料でキャンセルした予約（全額返金）は入金なし
     const invoice = isInvoice(c);
@@ -715,7 +720,9 @@ export const buildMonthlySummary = (checkins: KeiriCheckin[], from: string, othe
     }
     // 利用はこの月だが、入金がこの月ではない（前月までに決済済み）
     for (const c of list) {
-      if (salesAmount(c) > 0 && !paidIds.has(c.id)) {
+      if (salesAmount(c) > 0 && !paidIds.has(c.id) && paidInOldSystem(c)) {
+        reasons.push(`旧システムで決済 #${reservationNo(c)}/${c.date}/${personName(c)}/${yen(toExcl(salesAmount(c)))}`);
+      } else if (salesAmount(c) > 0 && !paidIds.has(c.id)) {
         reasons.push(`前月までに決済 #${reservationNo(c)}/${c.date}/${personName(c)}/${yen(toExcl(salesAmount(c)))}`);
       }
     }
@@ -799,6 +806,7 @@ export const buildPrepaidList = (checkins: KeiriCheckin[], from: string): KeiriF
     .filter((c) => !isInvoice(c) && c.date > last)
     .filter((c) => (c.status === 'PAID' || isCancelFee(c)) && salesAmount(c) > 0)
     .filter((c) => {
+      if (paidInOldSystem(c)) return true; // 切替前に旧システムで決済済み
       const paid = jstDate(c.createdAt);
       return !!paid && paid <= last;
     })
@@ -816,7 +824,7 @@ export const buildPrepaidList = (checkins: KeiriCheckin[], from: string): KeiriF
     for (const c of list) {
       rows.push([
         LOC_LABEL[loc] || loc,
-        jstDate(c.createdAt),
+        paidInOldSystem(c) ? '' : jstDate(c.createdAt),
         c.date,
         c.startTime || '',
         facilityLabel(c.facilityType),
@@ -826,7 +834,7 @@ export const buildPrepaidList = (checkins: KeiriCheckin[], from: string): KeiriF
         toExcl(salesAmount(c)),
         salesAmount(c),
         c.laboraPaymentMethod || 'クレジットカード・PayPay',
-        isCancelFee(c) ? 'キャンセル料' : '',
+        [paidInOldSystem(c) ? '旧システムで決済' : '', isCancelFee(c) ? 'キャンセル料' : ''].filter(Boolean).join('・'),
       ]);
     }
     rows.push(sumRow(`${LOC_LABEL[loc] || loc}　合計`, list));
