@@ -3,7 +3,6 @@ import { useNavigate, useSearchParams } from 'react-router-dom';
 import { format } from 'date-fns';
 import { ja } from 'date-fns/locale';
 import { FiCheckCircle, FiCreditCard, FiShield, FiTag, FiX, FiMapPin, FiCalendar, FiClock, FiKey, FiLock, FiXCircle, FiAlertTriangle, FiFileText, FiArrowRight, FiRepeat } from 'react-icons/fi';
-import { FaApple } from 'react-icons/fa';
 import { FlowSteps } from '../../components/common/FlowSteps';
 import { FACILITY_ILLUST, ILLUST } from '../../lib/illust';
 import { Header } from '../../components/common/Header';
@@ -318,7 +317,6 @@ export const PaymentPage: React.FC = () => {
                 <img src={ILLUST.pay} alt="" className="w-20 h-20 object-contain flex-shrink-0" />
                 <div className="flex-1 grid grid-cols-1 gap-1.5">
                   <span className="flex items-center gap-2 font-bold text-ink"><FiCreditCard className="w-5 h-5 text-primary-500" />クレジットカード</span>
-                  <span className="flex items-center gap-2 font-bold text-ink"><FaApple className="w-5 h-5 text-ink" />Apple Pay</span>
                   <span className="flex items-center gap-2 font-bold text-ink"><span className="w-5 h-5 rounded-md bg-red-500 text-white text-[0.7rem] font-extrabold flex items-center justify-center">P</span>PayPay</span>
                 </div>
               </div>
