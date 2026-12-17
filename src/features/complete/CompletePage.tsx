@@ -2,8 +2,9 @@ import React from 'react';
 import { useNavigate, useSearchParams } from 'react-router-dom';
 import { format } from 'date-fns';
 import { ja } from 'date-fns/locale';
-import { FiCheckCircle, FiCopy, FiHome, FiAlertTriangle, FiStar, FiFileText, FiLoader, FiCalendar } from 'react-icons/fi';
-import { FaBasketballBall, FaDumbbell } from 'react-icons/fa';
+import { FiCopy, FiHome, FiStar, FiFileText, FiLoader, FiCalendar, FiClock, FiMapPin, FiCheck, FiMail, FiDownload } from 'react-icons/fi';
+import { FlowSteps } from '../../components/common/FlowSteps';
+import { FACILITY_ILLUST, ILLUST } from '../../lib/illust';
 import { Header } from '../../components/common/Header';
 import { Button } from '../../components/common/Button';
 import { Loading } from '../../components/common/Loading';
@@ -12,35 +13,45 @@ import { LOCATION_FACILITIES, getLocationName } from '../../lib/locations';
 import { calculateEndTime } from '../../lib/price';
 import { useCheckinStore } from '../../stores/checkinStore';
 import { buildGoogleCalendarUrl } from '../../lib/gcal';
+import clsx from 'clsx';
+import { FiKey } from 'react-icons/fi';
 
-const FacilityIcon: React.FC<{ name: string; className?: string }> = ({ name, className }) => {
-  switch (name) {
-    case 'basketball':
-      return <FaBasketballBall className={className} />;
-    case 'dumbbell':
-      return <FaDumbbell className={className} />;
-    default:
-      return null;
-  }
-};
-
-// 拠点別の入館手順
-function getEntrySteps(location: LocationId, facilityType: string): string[] {
+// 拠点別の入館手順（絵＋短い言葉）
+function getEntrySteps(location: LocationId, facilityType: string): { img: string; text: string }[] {
   if (location === 'YABASE') {
     return [
-      '施設入口の電子ロックに向かう',
-      '上記の4桁暗証番号を入力',
-      'ロックが解除されたら入館',
+      { img: ILLUST.stepPhone, text: '番号を確認' },
+      { img: ILLUST.stepDoor, text: '入口で入力' },
+      { img: ILLUST.stepEnter, text: '開いたら入館' },
     ];
   }
   // ASP: 玄関扉 + 施設別ロック（2段階）
-  const facilityName = facilityType === 'GYM' ? '体育館' : 'トレーニングルーム';
+  const facilityName = facilityType === 'GYM' ? '体育館' : 'ジム';
   return [
-    '玄関扉の電子ロックに暗証番号を入力して入館',
-    `${facilityName}の電子ロックに同じ暗証番号を入力`,
-    'ロックが解除されたらご利用開始',
+    { img: ILLUST.stepDoor, text: '玄関で入力' },
+    { img: ILLUST.stepDoor2, text: `${facilityName}の前でも` },
+    { img: ILLUST.stepEnter, text: '開いたら開始' },
   ];
 }
+
+// 暗証番号を 1 けたずつ大きく見せる
+const PinDigits: React.FC<{ pin?: string; big?: boolean }> = ({ pin, big }) => (
+  <div className="flex items-center justify-center gap-2">
+    {pin?.split('').map((digit, i) => (
+      <span
+        key={i}
+        className={clsx(
+          'bg-white text-primary-700 rounded-2xl flex items-center justify-center font-extrabold animate-scale-in',
+          big ? 'w-16 h-20 text-[2.6rem]' : 'w-12 h-14 text-[1.9rem]'
+        )}
+        style={{ animationDelay: `${0.2 + i * 0.08}s` }}
+      >
+        {digit}
+      </span>
+    ))}
+  </div>
+);
+
 
 export const CompletePage: React.FC = () => {
   const navigate = useNavigate();
@@ -229,9 +240,10 @@ export const CompletePage: React.FC = () => {
 
   if (error || !checkin) {
     return (
-      <div className="min-h-screen bg-gradient-to-b from-sky-50 to-white flex items-center justify-center p-4">
+      <div className="min-h-screen bg-[#f2f7fc] flex items-center justify-center p-4">
         <div className="text-center">
-          <p className="text-red-500 mb-4">{error || '予約情報が見つかりません'}</p>
+          <img src={ILLUST.empty} alt="" className="w-40 h-40 mx-auto object-contain mix-blend-multiply mb-2" />
+          <p className="text-red-500 font-bold mb-4">{error || '予約情報が見つかりません'}</p>
           <Button onClick={() => navigate('/')}>ホームに戻る</Button>
         </div>
       </div>
@@ -249,260 +261,204 @@ export const CompletePage: React.FC = () => {
     ? groupCheckins.reduce((sum, c) => sum + c.totalPrice, 0)
     : checkin.totalPrice;
 
+  const PinActions: React.FC<{ c: Checkin }> = ({ c }) => (
+    <div className="grid grid-cols-2 gap-2 mt-4">
+      <button
+        onClick={() => handleCopyPin(c.pinCode || '', c.id)}
+        className="btn btn-sm bg-white text-primary-700 shadow-[0_4px_0_0_#163b60]"
+      >
+        {copied === c.id ? <FiCheck className="w-5 h-5" /> : <FiCopy className="w-5 h-5" />}
+        {copied === c.id ? 'コピー済' : 'コピー'}
+      </button>
+      <button
+        onClick={() => handleAddToGCal(c)}
+        className="btn btn-sm bg-white text-primary-700 shadow-[0_4px_0_0_#163b60]"
+      >
+        <FiCalendar className="w-5 h-5" />
+        カレンダー
+      </button>
+    </div>
+  );
+
   return (
-    <div className="min-h-screen bg-gradient-to-b from-sky-50 via-white to-white">
+    <div className="min-h-screen bg-[#f2f7fc]">
       <Header title="予約完了" />
 
-      <main className="p-4 pb-28">
+      <main className="px-4 pt-4 pb-52">
+        <FlowSteps current={5} />
+
         {/* 完了メッセージ */}
-        <div className="text-center py-8 animate-fade-in-up">
-          <div className="w-20 h-20 bg-gradient-to-br from-emerald-400 to-emerald-500 rounded-full flex items-center justify-center mx-auto mb-5 shadow-lg animate-bounce-soft">
-            <FiCheckCircle className="w-10 h-10 text-white" />
-          </div>
-          <h2 className="text-2xl font-bold text-gray-900 mb-2">
-            決済が完了しました
-          </h2>
-          <p className="text-gray-400 text-sm">
-            {isMultiDate
-              ? `${groupCheckins.length}日分の入館用暗証番号を発行しました`
-              : '入館用の暗証番号を発行しました'}
-          </p>
+        <div className="text-center animate-fade-in-up">
+          <img src={ILLUST.done} alt="" className="w-44 h-44 mx-auto object-contain mix-blend-multiply animate-bounce-soft" />
+          <h2 className="text-[1.5rem] font-extrabold text-ink">予約が完了しました</h2>
         </div>
 
+        {/* 暗証番号 */}
         {isMultiDate ? (
-          /* 複数日: 各日のPINカード */
-          <div className="space-y-4 mb-6">
+          <div className="space-y-3 mt-5">
             {groupCheckins.map((c, index) => (
               <div
                 key={c.id}
-                className="bg-gradient-to-br from-primary-500 via-primary-500 to-primary-400 rounded-2xl p-5 text-white shadow-lg relative overflow-hidden animate-fade-in-up"
+                className="bg-primary-500 rounded-3xl p-4 text-white animate-fade-in-up"
                 style={{ animationDelay: `${0.1 * index}s` }}
               >
-                <div className="absolute -top-10 -right-10 w-32 h-32 bg-white/10 rounded-full"></div>
-                <div className="flex items-center justify-between mb-3 relative">
-                  <p className="text-primary-100 text-sm">
-                    {format(new Date(c.date), 'M月d日(E)', { locale: ja })} {c.startTime}〜
+                <div className="flex items-center justify-between mb-3">
+                  <p className="font-extrabold">
+                    {format(new Date(c.date), 'M/d(E)', { locale: ja })} {c.startTime}〜
                   </p>
-                  <span className="text-xs bg-white/20 px-2 py-0.5 rounded-full">
+                  <span className="text-[0.84rem] font-bold text-primary-100">
                     {index + 1}/{groupCheckins.length}
                   </span>
                 </div>
-                <div className="flex items-center justify-center gap-2 relative mb-3">
-                  {c.pinCode?.split('').map((digit, di) => (
-                    <div
-                      key={di}
-                      className="w-12 h-14 bg-white/20 backdrop-blur-sm rounded-lg flex items-center justify-center border border-white/20"
-                    >
-                      <span className="text-3xl font-bold">{digit}</span>
-                    </div>
-                  ))}
-                </div>
-                <button
-                  onClick={() => handleCopyPin(c.pinCode || '', c.id)}
-                  className="flex items-center justify-center gap-2 w-full py-2 bg-white/20 backdrop-blur-sm rounded-xl hover:bg-white/30 transition-all duration-300 border border-white/10 relative text-sm"
-                >
-                  <FiCopy className="w-3.5 h-3.5" />
-                  <span className="font-medium">{copied === c.id ? 'コピーしました！' : 'コピーする'}</span>
-                </button>
-                <button
-                  onClick={() => handleAddToGCal(c)}
-                  className="mt-2 flex items-center justify-center gap-2 w-full py-2 bg-white/15 backdrop-blur-sm rounded-xl hover:bg-white/25 transition-all duration-300 border border-white/10 relative text-sm"
-                >
-                  <FiCalendar className="w-3.5 h-3.5" />
-                  <span className="font-medium">Googleカレンダーに追加</span>
-                </button>
+                <PinDigits pin={c.pinCode} />
+                <PinActions c={c} />
               </div>
             ))}
           </div>
         ) : (
-          /* 単日: 従来のPINカード */
-          <div className="bg-gradient-to-br from-primary-500 via-primary-500 to-primary-400 rounded-2xl p-6 text-white shadow-lg mb-6 animate-fade-in-up relative overflow-hidden" style={{ animationDelay: '0.1s' }}>
-            <div className="absolute -top-10 -right-10 w-32 h-32 bg-white/10 rounded-full"></div>
-            <div className="absolute -bottom-8 -left-8 w-24 h-24 bg-white/5 rounded-full"></div>
-
-            <p className="text-primary-100 text-sm mb-3 relative">入館用暗証番号</p>
-            <div className="flex items-center justify-center gap-3 relative">
-              <div className="flex gap-2.5">
-                {checkin.pinCode?.split('').map((digit, index) => (
-                  <div
-                    key={index}
-                    className="w-16 h-18 bg-white/20 backdrop-blur-sm rounded-xl flex items-center justify-center border border-white/20 animate-scale-in"
-                    style={{ animationDelay: `${0.3 + index * 0.1}s` }}
-                  >
-                    <span className="text-4xl font-bold">{digit}</span>
-                  </div>
-                ))}
-              </div>
+          <div className="mt-5 bg-primary-500 rounded-3xl p-5 text-white animate-fade-in-up relative overflow-hidden">
+            <div className="absolute -top-12 -right-12 w-36 h-36 bg-white/10 rounded-full" />
+            <p className="relative flex items-center justify-center gap-2 font-extrabold mb-3">
+              <FiKey className="w-5 h-5" />
+              入館の暗証番号
+            </p>
+            <div className="relative">
+              <PinDigits pin={checkin.pinCode} big />
+              <PinActions c={checkin} />
             </div>
-            <button
-              onClick={() => handleCopyPin(checkin.pinCode || '', checkin.id)}
-              className="mt-5 flex items-center justify-center gap-2 w-full py-2.5 bg-white/20 backdrop-blur-sm rounded-xl hover:bg-white/30 transition-all duration-300 border border-white/10 relative"
-            >
-              <FiCopy className="w-4 h-4" />
-              <span className="text-sm font-medium">{copied === checkin.id ? 'コピーしました！' : 'コピーする'}</span>
-            </button>
-            <button
-              onClick={() => handleAddToGCal(checkin)}
-              className="mt-2 flex items-center justify-center gap-2 w-full py-2.5 bg-white/15 backdrop-blur-sm rounded-xl hover:bg-white/25 transition-all duration-300 border border-white/10 relative"
-            >
-              <FiCalendar className="w-4 h-4" />
-              <span className="text-sm font-medium">Googleカレンダーに追加</span>
-            </button>
           </div>
         )}
 
-        {/* 利用方法 */}
-        <div className="bg-white rounded-2xl shadow-card border border-gray-100/50 p-5 mb-6 animate-fade-in-up" style={{ animationDelay: '0.2s' }}>
-          <h3 className="font-bold text-primary-800 mb-4 flex items-center gap-2">
-            <span className="w-1 h-5 bg-gradient-to-b from-primary-500 to-primary-300 rounded-full"></span>
-            入館方法
+        <p className="mt-3 flex items-center justify-center gap-1.5 text-[0.9rem] font-bold text-sun-700">
+          <FiClock className="w-4 h-4" />
+          開始10分前〜終了まで使えます
+        </p>
+
+        {/* 入館方法（絵で見せる） */}
+        <section className="mt-8 animate-fade-in-up">
+          <h3 className="sec-title">
+            <span className="sec-num"><FiKey className="w-4 h-4" /></span>
+            入館のしかた
           </h3>
-          <ol className="space-y-4 text-sm">
-            {entrySteps.map((text, i) => (
-              <li key={i} className="flex gap-3 items-start">
-                <span className="flex-shrink-0 w-7 h-7 bg-gradient-to-br from-primary-500 to-primary-400 text-white rounded-lg flex items-center justify-center text-xs font-bold shadow-sm">
-                  {i + 1}
-                </span>
-                <span className="text-gray-600 pt-0.5">{text}</span>
+          <ol className="grid grid-cols-3 gap-2">
+            {entrySteps.map((s, i) => (
+              <li key={i} className="flex flex-col items-center text-center">
+                <div className="relative w-full aspect-square rounded-2xl bg-white border border-[#e1eaf3] overflow-hidden">
+                  <img src={s.img} alt="" className="w-full h-full object-contain" />
+                  <span className="absolute top-1.5 left-1.5 w-7 h-7 rounded-lg bg-sun-500 text-white text-[0.9rem] font-extrabold flex items-center justify-center">
+                    {i + 1}
+                  </span>
+                </div>
+                <span className="mt-1.5 text-[0.82rem] font-bold text-ink-soft leading-[1.6]">{s.text}</span>
               </li>
             ))}
           </ol>
-        </div>
+        </section>
 
-        {/* 予約詳細 */}
-        <div className="bg-white rounded-2xl shadow-card border border-gray-100/50 overflow-hidden animate-fade-in-up" style={{ animationDelay: '0.3s' }}>
-          <div className="p-4 border-b border-gray-100">
-            <div className="flex items-center gap-3">
-              <div className="w-11 h-11 bg-gradient-to-br from-primary-500 to-primary-400 text-white rounded-xl flex items-center justify-center shadow-sm">
-                <FacilityIcon name={facility?.iconName || 'basketball'} className="w-5 h-5" />
-              </div>
-              <div>
-                <p className="text-xs text-primary-400">{locationName}</p>
-                <p className="font-bold text-gray-900">{facility?.name || checkin.facilityType}</p>
-              </div>
+        {/* 予約内容（表示のみ） */}
+        <section className="mt-8 box px-4 py-2 animate-fade-in-up">
+          <div className="flex items-center gap-3 py-2 border-b border-[#e1eaf3]">
+            <img
+              src={FACILITY_ILLUST[(facility?.id || 'GYM') as keyof typeof FACILITY_ILLUST]}
+              alt=""
+              className="w-14 h-14 rounded-xl bg-white object-contain flex-shrink-0"
+            />
+            <p className="font-extrabold text-ink">{facility?.name || checkin.facilityType}</p>
+          </div>
+          <div className="info-row">
+            <span className="info-icon"><FiMapPin className="w-5 h-5" /></span>
+            <span className="font-bold text-ink">{locationName}</span>
+          </div>
+          <div className="info-row !items-start">
+            <span className="info-icon"><FiCalendar className="w-5 h-5" /></span>
+            <div className="pt-1.5 font-bold text-ink">
+              {isMultiDate
+                ? groupCheckins.map((c, i) => <p key={i}>{format(new Date(c.date), 'yyyy年M月d日(E)', { locale: ja })}</p>)
+                : format(new Date(checkin.date), 'yyyy年M月d日(E)', { locale: ja })}
             </div>
           </div>
-          <div className="p-4 space-y-3 text-sm">
-            <div className="flex justify-between">
-              <span className="text-gray-400">拠点</span>
-              <span className="font-semibold text-gray-700">{locationName}</span>
-            </div>
-            {isMultiDate ? (
-              <div>
-                <span className="text-gray-400">利用日（{groupCheckins.length}日分）</span>
-                <div className="mt-1 space-y-1 ml-2">
-                  {groupCheckins.map((c, i) => (
-                    <p key={i} className="font-semibold text-gray-700">
-                      {format(new Date(c.date), 'yyyy年M月d日(E)', { locale: ja })}
-                    </p>
-                  ))}
-                </div>
-              </div>
-            ) : (
-              <div className="flex justify-between">
-                <span className="text-gray-400">利用日</span>
-                <span className="font-semibold text-gray-700">
-                  {format(new Date(checkin.date), 'yyyy年M月d日(E)', { locale: ja })}
-                </span>
-              </div>
-            )}
-            <div className="flex justify-between">
-              <span className="text-gray-400">利用時間</span>
-              <span className="font-semibold text-gray-700">
-                {checkin.startTime} 〜 {calculateEndTime(checkin.startTime, checkin.duration)}
-              </span>
-            </div>
-            <div className="flex justify-between">
-              <span className="text-gray-400">お支払い金額</span>
-              <span className="font-bold bg-gradient-to-r from-primary-600 to-primary-400 bg-clip-text text-transparent">
-                ¥{grandTotal.toLocaleString()}
-              </span>
-            </div>
+          <div className="info-row">
+            <span className="info-icon"><FiClock className="w-5 h-5" /></span>
+            <span className="font-bold text-ink">
+              {checkin.startTime} 〜 {calculateEndTime(checkin.startTime, checkin.duration)}
+            </span>
           </div>
-        </div>
-
-        {/* 注意事項 */}
-        <div className="mt-5 p-4 bg-gradient-to-br from-amber-50 to-orange-50 rounded-2xl border border-amber-200/50 animate-fade-in-up" style={{ animationDelay: '0.4s' }}>
-          <div className="flex items-start gap-2.5 text-sm text-amber-700">
-            <FiAlertTriangle className="w-4 h-4 flex-shrink-0 mt-0.5 text-amber-500" />
-            <span>暗証番号は予約開始の10分前から予約終了時刻まで有効です。時間外はご利用いただけません。</span>
+          <div className="flex justify-between items-baseline py-3 border-t border-[#e1eaf3] mt-1">
+            <span className="text-ink-soft font-bold">お支払い</span>
+            <span className="text-[1.4rem] font-extrabold text-primary-600">¥{grandTotal.toLocaleString()}</span>
           </div>
-        </div>
+        </section>
       </main>
 
       {/* 固定フッター */}
-      <div className="fixed bottom-0 left-0 right-0 p-4 bg-white/80 backdrop-blur-lg border-t border-primary-100/30 space-y-2">
+      <div className="footer-bar space-y-3">
+        <div className={clsx('grid gap-2', !isMock ? 'grid-cols-2' : 'grid-cols-1')}>
+          {!isMock && (
+            <Button variant="secondary" fullWidth onClick={openReceipt} disabled={receiptLoading}>
+              {receiptLoading ? <FiLoader className="w-5 h-5 animate-spin" /> : <FiFileText className="w-5 h-5" />}
+              領収書
+            </Button>
+          )}
+          <Button variant="secondary" fullWidth onClick={handleBackHome}>
+            <FiHome className="w-5 h-5" />
+            ホーム
+          </Button>
+        </div>
         <Button
+          variant="accent"
           fullWidth
           onClick={() => navigate(`/review?checkinId=${checkinId || checkin?.id || ''}&mock=${isMock}`)}
         >
           <FiStar className="w-5 h-5" />
           レビューを書く
         </Button>
-        {!isMock && (
-          <Button
-            variant="secondary"
-            fullWidth
-            onClick={openReceipt}
-            disabled={receiptLoading}
-          >
-            {receiptLoading ? <FiLoader className="w-5 h-5 animate-spin" /> : <FiFileText className="w-5 h-5" />}
-            領収書を発行
-          </Button>
-        )}
-        <Button variant="secondary" fullWidth onClick={handleBackHome}>
-          <FiHome className="w-5 h-5" />
-          ホームに戻る
-        </Button>
       </div>
 
       {/* 領収書 宛名編集モーダル */}
       {showReceipt && (
         <div
-          className="fixed inset-0 z-[60] bg-black/40 flex items-center justify-center p-4"
+          className="fixed inset-0 z-[60] bg-black/40 flex items-end sm:items-center justify-center p-3"
           onClick={() => (receiptLoading || emailSending ? null : setShowReceipt(false))}
         >
-          <div className="bg-white rounded-2xl p-5 w-full max-w-sm shadow-xl" onClick={(e) => e.stopPropagation()}>
-            <h3 className="font-bold text-gray-900 mb-1 flex items-center gap-2">
-              <FiFileText className="w-4 h-4 text-primary-500" />
-              領収書の宛名
+          <div className="bg-white rounded-3xl p-5 w-full max-w-sm shadow-xl" onClick={(e) => e.stopPropagation()}>
+            <h3 className="sec-title">
+              <span className="sec-num"><FiFileText className="w-4 h-4" /></span>
+              領収書
             </h3>
-            <p className="text-xs text-gray-500 mb-3">
-              宛名を入力してください。空欄の場合はご登録のお名前で発行されます。
-            </p>
+            <label className="block text-[0.9rem] font-bold text-ink-soft mb-1.5">宛名</label>
             <input
               type="text"
               value={recipientInput}
               onChange={(e) => setRecipientInput(e.target.value)}
-              placeholder="例: 株式会社○○ / 山田 太郎"
-              className="w-full px-3 py-2.5 border-2 border-gray-100 rounded-xl text-sm focus:border-primary-300 focus:outline-none mb-2"
+              placeholder="例: 株式会社○○"
+              className="field"
               autoFocus
             />
-            <p className="text-[11px] text-gray-400 mb-4">
-              ※「様」は自動で付きます。但し書きは「利用施設名（利用年月日）ご利用分として」です。
-            </p>
-            <div className="flex gap-2">
+            <p className="note mt-1.5 mb-4">空欄ならご登録のお名前。「様」は自動で付きます</p>
+            <div className="grid grid-cols-2 gap-2">
               <Button variant="secondary" fullWidth onClick={() => setShowReceipt(false)} disabled={receiptLoading || emailSending}>
                 閉じる
               </Button>
               <Button fullWidth onClick={handleDownloadReceipt} disabled={receiptLoading || emailSending}>
-                {receiptLoading ? '生成中...' : 'ダウンロード'}
+                <FiDownload className="w-5 h-5" />
+                {receiptLoading ? '作成中' : '保存'}
               </Button>
             </div>
-            <div className="mt-4 pt-4 border-t border-gray-100">
-              <p className="text-xs font-semibold text-gray-600 mb-2">メールで送る</p>
+            <div className="mt-5 pt-4 border-t border-[#e1eaf3]">
+              <label className="block text-[0.9rem] font-bold text-ink-soft mb-1.5">メールで送る</label>
               <input
                 type="email"
                 value={emailInput}
                 onChange={(e) => setEmailInput(e.target.value)}
-                placeholder="送信先メールアドレス"
-                className="w-full px-3 py-2.5 border-2 border-gray-100 rounded-xl text-sm focus:border-primary-300 focus:outline-none mb-2"
+                placeholder="メールアドレス"
+                className="field mb-3"
               />
               <Button variant="secondary" fullWidth onClick={handleEmailReceipt} disabled={emailSending || receiptLoading}>
-                {emailSending ? '送信中...' : 'メールで領収書を送る'}
+                <FiMail className="w-5 h-5" />
+                {emailSending ? '送信中' : '送る'}
               </Button>
               {emailMsg && (
-                <p className={`text-xs mt-2 text-center ${emailMsg === '送信しました' ? 'text-green-600' : 'text-red-500'}`}>
+                <p className={`text-[0.88rem] font-bold mt-2 text-center ${emailMsg === '送信しました' ? 'text-green-600' : 'text-red-500'}`}>
                   {emailMsg}
                 </p>
               )}

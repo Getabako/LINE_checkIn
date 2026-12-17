@@ -1,13 +1,15 @@
 import React from 'react';
 import { useNavigate } from 'react-router-dom';
-import { FiMapPin, FiCalendar, FiBook, FiSettings, FiClock, FiUsers, FiBell, FiAlertTriangle, FiAlertCircle, FiAward, FiCheck, FiChevronRight } from 'react-icons/fi';
+import { FiMapPin, FiCalendar, FiBook, FiSettings, FiUsers, FiBell, FiAlertTriangle, FiAlertCircle, FiAward, FiCheck, FiChevronRight, FiChevronDown, FiArrowRight, FiCreditCard, FiKey, FiList } from 'react-icons/fi';
+import { FaBasketballBall, FaDumbbell } from 'react-icons/fa';
 import { format } from 'date-fns';
 import { ja } from 'date-fns/locale';
 import { Header } from '../../components/common/Header';
 import { Button } from '../../components/common/Button';
 import { useCheckinStore } from '../../stores/checkinStore';
 import { useUserStore } from '../../stores/userStore';
-import { mergeLocations, getLocationName } from '../../lib/locations';
+import { mergeLocations, getLocationName, LOCATION_FACILITIES } from '../../lib/locations';
+import { ILLUST, stripEmoji } from '../../lib/illust';
 import { LocationId, Event, Announcement, MemberType, UserMembership, FacilityProfiles, eventApi, announcementApi, membershipApi, facilityApi } from '../../lib/api';
 import clsx from 'clsx';
 
@@ -51,6 +53,8 @@ export const LocationPage: React.FC = () => {
   const [membership, setMembership] = React.useState<(UserMembership & { memberType: MemberType | null }) | null>(null);
   const [profiles, setProfiles] = React.useState<FacilityProfiles | undefined>(undefined);
   const locations = React.useMemo(() => mergeLocations(profiles), [profiles]);
+  // 拠点カードの「くわしく」を開いているか（表示だけの状態）
+  const [openDetail, setOpenDetail] = React.useState<Record<string, boolean>>({});
 
   React.useEffect(() => {
     reset();
@@ -81,78 +85,94 @@ export const LocationPage: React.FC = () => {
 
 
   return (
-    <div className="min-h-screen bg-[#eef2f7]">
+    <div className="min-h-screen bg-[#f2f7fc]">
       <Header title="みんなの体育館" logo />
 
-      <main className="p-4 pb-28">
-        {/* クイックナビ（主要導線） */}
-        <div className="grid grid-cols-3 gap-2 mb-4 animate-fade-in-up">
+      <main className="px-4 pt-4 pb-32">
+        {/* ヒーロー: 絵と 3 ステップで「何ができるか・どう使うか」を伝える */}
+        <section className="box overflow-hidden mb-5 animate-fade-in-up">
+          <div className="relative">
+            <img src={ILLUST.hero} alt="" className="w-full aspect-[1536/724] object-cover" />
+            <div className="absolute inset-x-0 bottom-0 h-1/3 bg-gradient-to-t from-white to-transparent" />
+          </div>
+          <div className="px-4 pb-4 -mt-2 relative">
+            <h2 className="text-[1.35rem] font-extrabold text-ink text-center">
+              スマホで予約、<span className="text-primary-500">番号で入館</span>
+            </h2>
+            <ol className="mt-3 grid grid-cols-[1fr_auto_1fr_auto_1fr] items-center gap-1 text-center">
+              {[
+                { Icon: FiCalendar, label: '予約' },
+                { Icon: FiCreditCard, label: '支払い' },
+                { Icon: FiKey, label: '入館' },
+              ].map((s, i) => (
+                <React.Fragment key={s.label}>
+                  {i > 0 && <FiChevronRight className="w-5 h-5 text-primary-300" />}
+                  <li className="flex flex-col items-center">
+                    <span className="w-12 h-12 rounded-2xl bg-primary-50 text-primary-500 flex items-center justify-center">
+                      <s.Icon className="w-6 h-6" />
+                    </span>
+                    <span className="mt-1 text-[0.86rem] font-bold text-ink-soft">{s.label}</span>
+                  </li>
+                </React.Fragment>
+              ))}
+            </ol>
+          </div>
+        </section>
+
+        {/* クイックナビ（押せる） */}
+        <div className="grid grid-cols-3 gap-3 mb-6 animate-fade-in-up">
           <button
             onClick={() => {
               document.getElementById('location-select')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
             }}
-            className="flex flex-col items-center gap-1.5 py-3 rounded-2xl bg-primary-500 text-white shadow-button"
+            className="btn-blue flex-col !gap-1 !min-h-[84px] !px-1"
           >
-            <FiCalendar className="w-5 h-5" />
-            <span className="text-xs font-bold">新規予約</span>
+            <FiCalendar className="w-7 h-7" />
+            <span className="text-[0.92rem]">予約する</span>
           </button>
-          <button
-            onClick={() => navigate('/reservations')}
-            className="flex flex-col items-center gap-1.5 py-3 rounded-2xl bg-white border border-gray-200 text-primary-700 shadow-card"
-          >
-            <FiClock className="w-5 h-5" />
-            <span className="text-xs font-bold leading-tight">予約確認<br />キャンセル</span>
+          <button onClick={() => navigate('/reservations')} className="btn-white flex-col !gap-1 !min-h-[84px] !px-1">
+            <FiList className="w-7 h-7" />
+            <span className="text-[0.92rem]">マイ予約</span>
           </button>
-          <button
-            onClick={() => navigate('/guide')}
-            className="flex flex-col items-center gap-1.5 py-3 rounded-2xl bg-white border border-gray-200 text-primary-700 shadow-card"
-          >
-            <FiBook className="w-5 h-5" />
-            <span className="text-xs font-bold">利用ガイド</span>
+          <button onClick={() => navigate('/guide')} className="btn-white flex-col !gap-1 !min-h-[84px] !px-1">
+            <FiBook className="w-7 h-7" />
+            <span className="text-[0.92rem]">使い方</span>
           </button>
         </div>
 
-        {/* 会員ステータス */}
+        {/* 会員ステータス（表示のみ） */}
         {membership?.memberType && (
-          <div className="mb-4 p-4 rounded-2xl bg-gradient-to-r from-primary-500 to-primary-400 text-white shadow-button flex items-center gap-3 animate-fade-in-up">
-            <div className="w-10 h-10 bg-white/20 rounded-xl flex items-center justify-center">
-              <FiAward className="w-5 h-5" />
+          <div className="mb-5 p-4 rounded-2xl bg-sun-50 flex items-center gap-3 animate-fade-in-up">
+            <div className="w-11 h-11 bg-sun-100 text-sun-600 rounded-xl flex items-center justify-center flex-shrink-0">
+              <FiAward className="w-6 h-6" />
             </div>
             <div className="flex-1 min-w-0">
-              <p className="text-[10px] text-primary-100">あなたの会員区分</p>
-              <p className="font-bold truncate">{membership.memberType.name}</p>
+              <p className="font-extrabold text-ink truncate">{membership.memberType.name}</p>
+              {formatMemberDiscount(membership.memberType) && (
+                <p className="text-[0.88rem] font-bold text-sun-700 truncate">{formatMemberDiscount(membership.memberType)}</p>
+              )}
             </div>
-            {formatMemberDiscount(membership.memberType) && (
-              <span className="px-3 py-1 bg-white/20 rounded-full text-xs font-bold whitespace-nowrap">
-                {formatMemberDiscount(membership.memberType)}
-              </span>
-            )}
           </div>
         )}
 
-        {/* 施設からのお知らせ */}
+        {/* 施設からのお知らせ（表示のみ） */}
         {announcements.length > 0 && (
-          <div className="space-y-2 mb-4 stagger-children">
+          <div className="space-y-2 mb-6 stagger-children">
             {announcements.map((a) => {
               const s = announcementStyle(a.priority);
               return (
-                <div
-                  key={a.id}
-                  className={clsx('p-3 rounded-xl border flex items-start gap-2', s.box)}
-                >
-                  <s.Icon className={clsx('w-5 h-5 mt-0.5 flex-shrink-0', s.icon)} />
+                <div key={a.id} className={clsx('p-4 rounded-2xl flex items-start gap-3', s.box)}>
+                  <s.Icon className={clsx('w-6 h-6 mt-0.5 flex-shrink-0', s.icon)} />
                   <div className="flex-1 min-w-0">
-                    <p className={clsx('text-sm font-bold', s.title)}>
+                    <p className={clsx('font-extrabold', s.title)}>
                       {a.title}
                       {a.location && (
-                        <span className="ml-2 text-[10px] font-semibold opacity-70">
-                          [{a.location === 'ASP' ? 'ASP' : 'やばせ'}]
+                        <span className="ml-2 text-[0.76rem] font-bold opacity-70">
+                          {a.location === 'ASP' ? 'ASP' : 'やばせ'}
                         </span>
                       )}
                     </p>
-                    <p className={clsx('text-xs mt-1 whitespace-pre-wrap leading-relaxed', s.body)}>
-                      {a.body}
-                    </p>
+                    <p className={clsx('text-[0.92rem] mt-1 whitespace-pre-wrap leading-[1.8]', s.body)}>{a.body}</p>
                   </div>
                 </div>
               );
@@ -160,213 +180,191 @@ export const LocationPage: React.FC = () => {
           </div>
         )}
 
-        {/* セクション見出し */}
-        <div id="location-select" className="text-center mb-5 pt-2 animate-fade-in-up scroll-mt-16">
-          <h2 className="text-xl font-bold text-primary-800 mb-1">
-            拠点を選択してください
-          </h2>
-          <p className="text-gray-500 text-sm">
-            ご利用になる施設の拠点をお選びください
-          </p>
-        </div>
+        {/* 拠点を選ぶ */}
+        <h2 id="location-select" className="sec-title scroll-mt-20">
+          <span className="sec-num">1</span>
+          場所をえらぶ
+        </h2>
 
-        {/* 拠点カード */}
         <div className="space-y-4 stagger-children">
-          {locations.map((loc) => (
-            <button
-              key={loc.id}
-              onClick={() => handleLocationSelect(loc.id)}
-              className={clsx('choice-card overflow-hidden', location === loc.id && 'selected')}
-            >
-              <div className="p-5 pb-4">
-                {/* ヘッダー行: サムネ + 名称（1行） + 選択インジケーター */}
-                <div className="flex items-center gap-3">
-                  {loc.imageUrl ? (
-                    <div className="w-12 h-12 rounded-xl overflow-hidden shadow-sm flex-shrink-0 bg-gray-100">
-                      <img
-                        src={loc.imageUrl}
-                        alt={loc.name}
-                        className="w-full h-full object-cover"
-                        loading="lazy"
-                      />
-                    </div>
-                  ) : (
-                    <div className={clsx(
-                      'w-12 h-12 rounded-xl flex items-center justify-center transition-all duration-300 shadow-sm flex-shrink-0',
-                      location === loc.id
-                        ? 'bg-gradient-to-br from-primary-500 to-primary-400 text-white shadow-button'
-                        : 'bg-sky-50 text-primary-400'
-                    )}>
-                      <FiMapPin className="w-6 h-6" />
-                    </div>
-                  )}
-                  <h3 className="flex-1 min-w-0 text-base font-bold text-gray-900 whitespace-nowrap">
-                    {loc.name}
-                  </h3>
-                  {/* 選択インジケーター */}
-                  <div className={clsx(
-                    'w-7 h-7 rounded-full border-2 flex items-center justify-center flex-shrink-0 transition-all',
-                    location === loc.id
-                      ? 'border-primary-500 bg-primary-500 text-white'
-                      : 'border-gray-300 bg-white text-transparent'
-                  )}>
-                    <FiCheck className="w-4 h-4" />
+          {locations.map((loc) => {
+            const selected = location === loc.id;
+            const facs = LOCATION_FACILITIES[loc.id] || [];
+            const detail = [loc.description, loc.overview].filter(Boolean).map((t) => stripEmoji(t as string)).join('\n\n');
+            return (
+              <div key={loc.id}>
+                <button
+                  onClick={() => handleLocationSelect(loc.id)}
+                  className={clsx('tap-card overflow-hidden', selected && 'selected')}
+                  aria-pressed={selected}
+                >
+                  {/* 写真 */}
+                  <div className="relative h-40 bg-primary-50">
+                    {loc.imageUrl ? (
+                      <img src={loc.imageUrl} alt={loc.name} className="w-full h-full object-cover" loading="lazy" />
+                    ) : (
+                      <div className="w-full h-full flex items-center justify-center text-primary-300">
+                        <FiMapPin className="w-12 h-12" />
+                      </div>
+                    )}
+                    {/* 選択の印 */}
+                    <span
+                      className={clsx(
+                        'absolute top-3 right-3 w-10 h-10 rounded-full border-[3px] flex items-center justify-center',
+                        selected ? 'bg-primary-500 border-white text-white' : 'bg-white/90 border-white text-transparent'
+                      )}
+                    >
+                      <FiCheck className="w-5 h-5" />
+                    </span>
                   </div>
-                </div>
-
-                {/* 住所 */}
-                <div className="flex items-center gap-2 mt-3 px-3 py-2 bg-sky-50 rounded-lg">
-                  <FiMapPin className="w-3.5 h-3.5 text-primary-500 flex-shrink-0" />
-                  <span className="text-xs font-semibold text-primary-700">{loc.address}</span>
-                </div>
-
-                {/* 施設の説明 */}
-                {loc.description && (
-                  <p className="text-[13px] text-gray-600 mt-3 leading-relaxed whitespace-pre-wrap">
-                    {loc.description}
-                  </p>
-                )}
-
-                {/* 施設概要（補足情報） */}
-                {loc.overview && (
-                  <p className="text-[13px] text-gray-600 mt-3 pt-3 border-t border-gray-100 leading-relaxed whitespace-pre-wrap">
-                    {loc.overview}
-                  </p>
+                  <div className="p-4">
+                    <h3 className="text-[1.2rem] font-extrabold text-ink leading-snug">{loc.name}</h3>
+                    <p className="mt-1 flex items-center gap-1.5 text-[0.86rem] text-ink-soft">
+                      <FiMapPin className="w-4 h-4 text-primary-400 flex-shrink-0" />
+                      <span className="truncate">{loc.address.replace(/^秋田県/, '')}</span>
+                    </p>
+                    {/* この拠点で使える施設 */}
+                    <div className="mt-3 flex flex-wrap gap-x-4 gap-y-1">
+                      {facs.map((f) => (
+                        <span key={f.id} className="inline-flex items-center gap-1.5 text-[0.88rem] font-bold text-primary-700">
+                          {f.iconName === 'basketball' ? (
+                            <FaBasketballBall className="w-4 h-4 text-sun-500" />
+                          ) : (
+                            <FaDumbbell className="w-4 h-4 text-sun-500" />
+                          )}
+                          {f.id === 'GYM' ? '体育館' : f.id === 'TRAINING_PRIVATE' ? 'ジム貸切' : 'ジム相席'}
+                        </span>
+                      ))}
+                    </div>
+                  </div>
+                  <div
+                    className={clsx(
+                      'px-4 py-2.5 font-extrabold flex items-center justify-center gap-1.5 text-[0.94rem]',
+                      selected ? 'bg-primary-500 text-white' : 'bg-primary-50 text-primary-600'
+                    )}
+                  >
+                    {selected ? (
+                      <>
+                        <FiCheck className="w-5 h-5" />
+                        えらびました
+                      </>
+                    ) : (
+                      <>
+                        ここにする
+                        <FiChevronRight className="w-5 h-5" />
+                      </>
+                    )}
+                  </div>
+                </button>
+                {/* くわしく（説明文は開いたときだけ） */}
+                {detail && (
+                  <div className="mt-2">
+                    <button
+                      onClick={() => setOpenDetail((o) => ({ ...o, [loc.id]: !o[loc.id] }))}
+                      className="w-full min-h-[44px] flex items-center justify-center gap-1 text-[0.9rem] font-bold text-primary-600"
+                      aria-expanded={!!openDetail[loc.id]}
+                    >
+                      くわしく
+                      <FiChevronDown className={clsx('w-5 h-5 transition-transform', openDetail[loc.id] && 'rotate-180')} />
+                    </button>
+                    {openDetail[loc.id] && (
+                      <p className="box-soft px-4 py-3 text-[0.92rem] text-ink-soft leading-[1.9] whitespace-pre-wrap">{detail}</p>
+                    )}
+                  </div>
                 )}
               </div>
-              {/* タップ可能であることを示すフッター帯 */}
-              <div className={clsx(
-                'px-5 py-2 text-xs font-bold flex items-center justify-center gap-1 border-t',
-                location === loc.id
-                  ? 'bg-primary-500 text-white border-primary-500'
-                  : 'bg-sky-50 text-primary-600 border-gray-100'
-              )}>
-                {location === loc.id ? (
-                  <>
-                    <FiCheck className="w-3.5 h-3.5" />
-                    選択中
-                  </>
-                ) : (
-                  <>
-                    タップして選択
-                    <FiChevronRight className="w-3.5 h-3.5" />
-                  </>
-                )}
-              </div>
-            </button>
-          ))}
+            );
+          })}
         </div>
 
-        {/* 施設間違い注意 */}
-        <div className="mt-4 p-3 bg-amber-50 rounded-xl border border-amber-200 flex items-start gap-2">
-          <span className="text-amber-500 mt-0.5 flex-shrink-0">&#x26A0;&#xFE0F;</span>
-          <p className="text-xs text-amber-700 font-medium leading-relaxed">
-            施設のお間違いにご注意ください。ASP（八橋大畑）とやばせ（八橋南）は異なる場所です。
-          </p>
+        {/* 施設間違い注意（表示のみ） */}
+        <div className="mt-4 px-4 py-3 bg-sun-50 rounded-2xl flex items-center gap-3">
+          <FiAlertTriangle className="w-6 h-6 text-sun-600 flex-shrink-0" />
+          <p className="text-[0.92rem] text-sun-700 font-bold leading-[1.7]">ASP と やばせ は別の場所です</p>
         </div>
 
         {/* 開催予定のイベント */}
         {upcomingEvents.length > 0 && (
-          <div className="mt-8 space-y-3 stagger-children">
-            <div className="flex items-center justify-between">
-              <h3 className="inline-flex items-center gap-2 px-3 py-1.5 bg-gradient-to-r from-primary-600 to-primary-500 text-white text-sm font-bold rounded-lg shadow-sm">
-                <FiCalendar className="w-4 h-4" />
-                開催予定のイベント
-              </h3>
-              <button
-                onClick={() => navigate('/events')}
-                className="text-xs text-primary-600 font-bold px-3 py-1.5 bg-white border border-primary-200 rounded-lg shadow-sm"
-              >
-                すべて見る →
+          <section className="mt-10">
+            <div className="flex items-center justify-between mb-3">
+              <h2 className="sec-title !mb-0">
+                <span className="sec-num">
+                  <FiCalendar className="w-4 h-4" />
+                </span>
+                イベント
+              </h2>
+              <button onClick={() => navigate('/events')} className="btn-white btn-sm">
+                すべて
+                <FiArrowRight className="w-4 h-4" />
               </button>
             </div>
-            <div className="space-y-2">
-              {upcomingEvents.map((event) => (
-                <button
-                  key={event.id}
-                  onClick={() => navigate(`/events/${event.id}`)}
-                  className="w-full p-4 bg-white rounded-2xl shadow-card border border-gray-100 text-left hover:shadow-card-hover transition-all duration-300"
-                >
-                  <div className="flex items-start gap-3">
-                    <div className="w-11 h-11 bg-gradient-to-br from-primary-500 to-primary-400 rounded-xl flex items-center justify-center shadow-sm text-white">
-                      <FiCalendar className="w-5 h-5" />
+            <div className="space-y-3 stagger-children">
+              {upcomingEvents.map((event) => {
+                const d = new Date(event.date);
+                return (
+                  <button key={event.id} onClick={() => navigate(`/events/${event.id}`)} className="tap-card overflow-hidden flex items-stretch">
+                    <div className="w-24 flex-shrink-0 bg-sun-50 flex flex-col items-center justify-center py-3">
+                      <span className="text-[0.8rem] font-bold text-sun-700">{format(d, 'M月', { locale: ja })}</span>
+                      <span className="text-[2rem] font-extrabold text-sun-600 leading-none">{format(d, 'd')}</span>
+                      <span className="text-[0.8rem] font-bold text-sun-700">{format(d, '(E)', { locale: ja })}</span>
                     </div>
-                    <div className="flex-1 min-w-0">
-                      <p className="font-bold text-gray-900 text-sm truncate">{event.title}</p>
-                      <p className="text-xs text-gray-500 mt-0.5">
-                        {format(new Date(event.date), 'M/d(E)', { locale: ja })} {event.startTime}〜{event.endTime}
+                    <div className="flex-1 min-w-0 p-3 pr-2">
+                      <p className="font-extrabold text-ink truncate">{event.title}</p>
+                      <p className="text-[0.86rem] text-ink-soft">
+                        {event.startTime}〜{event.endTime}
                       </p>
-                      <div className="flex items-center gap-3 mt-1.5 text-xs text-gray-400">
-                        <span className="inline-flex items-center gap-1">
-                          <FiMapPin className="w-3 h-3" />
-                          {getLocationName(event.location)}
+                      <div className="flex items-center gap-3 mt-0.5 text-[0.84rem] text-ink-mute">
+                        <span className="inline-flex items-center gap-1 truncate">
+                          <FiMapPin className="w-3.5 h-3.5" />
+                          {getLocationName(event.location).replace('みんなの体育館 ', '')}
                         </span>
                         <span className="inline-flex items-center gap-1">
-                          <FiUsers className="w-3 h-3" />
+                          <FiUsers className="w-3.5 h-3.5" />
                           {event.currentCount}/{event.capacity}
                         </span>
-                        <span className="font-bold text-primary-600">¥{event.price.toLocaleString()}</span>
                       </div>
                     </div>
-                  </div>
-                </button>
-              ))}
+                    <div className="flex flex-col items-end justify-between p-3 pl-0">
+                      <span className="font-extrabold text-primary-600">
+                        {event.price > 0 ? `¥${event.price.toLocaleString()}` : '無料'}
+                      </span>
+                      <FiChevronRight className="w-6 h-6 text-primary-400" />
+                    </div>
+                  </button>
+                );
+              })}
             </div>
-          </div>
+          </section>
         )}
 
-        {/* マイ予約・管理画面リンク */}
-        <div className="mt-8 space-y-2">
+        {/* 管理画面リンク（管理者だけ） */}
+        {isAdmin && (
           <button
-            onClick={() => navigate('/reservations')}
-            className="w-full p-3 bg-gradient-to-r from-primary-50 to-sky-50 rounded-xl border border-primary-200 text-left flex items-center gap-3 hover:from-primary-100 hover:to-sky-100 transition-colors"
+            onClick={() => navigate('/admin')}
+            className="btn mt-8 w-full bg-ink text-white shadow-[0_4px_0_0_#0b1520]"
           >
-            <FiCalendar className="w-5 h-5 text-primary-500" />
-            <div>
-              <span className="text-sm font-semibold text-primary-700">マイ予約</span>
-              <p className="text-[10px] text-primary-400">予約の確認・キャンセル</p>
-            </div>
+            <FiSettings className="w-5 h-5 text-sun-300" />
+            管理者モード
           </button>
-          {isAdmin && (
-            <button
-              onClick={() => navigate('/admin')}
-              className="w-full p-3 bg-gray-800 rounded-xl border border-gray-900 text-left flex items-center gap-3 hover:bg-gray-700 transition-colors"
-            >
-              <FiSettings className="w-5 h-5 text-amber-300" />
-              <div>
-                <span className="text-sm font-semibold text-white">管理者モードへ</span>
-                <p className="text-[10px] text-gray-300">予約状況・売上・会員・料金の管理</p>
-              </div>
-            </button>
-          )}
-        </div>
+        )}
 
         {/* 法務リンク */}
-        <div className="mt-6 pt-4 border-t border-gray-100 flex items-center justify-center gap-4 text-xs text-gray-500">
-          <button
-            onClick={() => navigate('/privacy')}
-            className="hover:text-primary-600 underline"
-          >
+        <div className="mt-8 pt-4 border-t border-[#e1eaf3] flex items-center justify-center gap-4 text-[0.8rem] text-ink-mute">
+          <button onClick={() => navigate('/privacy')} className="underline min-h-[44px]">
             プライバシーポリシー
           </button>
           <span className="text-gray-300">|</span>
-          <button
-            onClick={() => navigate('/commerce-law')}
-            className="hover:text-primary-600 underline"
-          >
+          <button onClick={() => navigate('/commerce-law')} className="underline min-h-[44px]">
             特定商取引法に基づく表記
           </button>
         </div>
       </main>
 
       {/* 固定フッター */}
-      <div className="fixed bottom-0 left-0 right-0 p-4 bg-white/80 backdrop-blur-lg border-t border-primary-100/30 animate-slide-up">
-        <Button
-          fullWidth
-          disabled={!location}
-          onClick={handleNext}
-        >
-          次へ進む
+      <div className="footer-bar animate-slide-up">
+        <Button fullWidth disabled={!location} onClick={handleNext}>
+          {location ? '次へ' : '場所をえらぶ'}
+          {location && <FiArrowRight className="w-5 h-5" />}
         </Button>
       </div>
     </div>

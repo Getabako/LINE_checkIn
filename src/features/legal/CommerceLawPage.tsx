@@ -3,18 +3,18 @@ import { Header } from '../../components/common/Header';
 
 const Row: React.FC<{ label: string; children: React.ReactNode }> = ({ label, children }) => (
   <div className="grid grid-cols-1 sm:grid-cols-3 gap-1 sm:gap-3 py-3 border-b border-gray-100 last:border-b-0">
-    <div className="text-xs sm:text-sm font-semibold text-primary-800">{label}</div>
-    <div className="sm:col-span-2 text-sm text-gray-700 whitespace-pre-wrap">{children}</div>
+    <div className="text-[0.85rem] font-bold text-primary-800">{label}</div>
+    <div className="sm:col-span-2 text-[0.95rem] leading-[1.8] text-gray-700 whitespace-pre-wrap">{children}</div>
   </div>
 );
 
 export const CommerceLawPage: React.FC = () => {
   return (
-    <div className="min-h-screen bg-gradient-to-b from-sky-50 via-white to-white">
+    <div className="min-h-screen bg-[#f2f7fc]">
       <Header title="特定商取引法に基づく表記" showBack={window.history.length > 1} />
 
       <main className="p-4 pb-12">
-        <div className="bg-white rounded-2xl shadow-card border border-gray-100/50 p-5">
+        <div className="bg-white rounded-3xl border border-[#e1eaf3] p-5">
           <Row label="販売業者">株式会社Local Power</Row>
           <Row label="販売責任者">寺田耕也</Row>
           <Row label="所在地">

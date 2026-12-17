@@ -1,8 +1,10 @@
 import React from 'react';
 import { useNavigate } from 'react-router-dom';
 import { FaBasketballBall, FaDumbbell } from 'react-icons/fa';
-import { FiClock, FiMapPin, FiCheck, FiChevronRight } from 'react-icons/fi';
+import { FiClock, FiCheck, FiSun, FiMoon, FiFlag, FiUser, FiUsers, FiArrowRight } from 'react-icons/fi';
 import { FaYenSign } from 'react-icons/fa';
+import { FlowSteps } from '../../components/common/FlowSteps';
+import { FACILITY_ILLUST } from '../../lib/illust';
 import { Header } from '../../components/common/Header';
 import { Button } from '../../components/common/Button';
 import { useCheckinStore } from '../../stores/checkinStore';
@@ -11,44 +13,20 @@ import { PRICE_TABLE } from '../../lib/price';
 import { FacilityType, FacilityProfiles, PriceTable, facilityApi, priceApi } from '../../lib/api';
 import clsx from 'clsx';
 
-// 料金セクション: 見出し＋シンプルな行リスト（入れ子の表をやめてフラットに）
-const PriceSection: React.FC<{
-  icon: React.ReactNode;
-  title: string;
-  rows: { label: string; time: string; price: number; unit: string }[];
-}> = ({ icon, title, rows }) => (
-  <div>
-    <h4 className="text-sm font-bold text-gray-800 mb-2 flex items-center gap-2">
-      <div className="w-7 h-7 bg-sky-50 rounded-lg flex items-center justify-center">
-        {icon}
-      </div>
-      {title}
-    </h4>
-    <div className="rounded-xl bg-gray-50 divide-y divide-gray-200/70">
-      {rows.map((r, i) => (
-        <div key={i} className="flex items-center px-4 py-3">
-          <span className="w-14 flex-shrink-0 text-xs font-bold text-gray-700">{r.label}</span>
-          <span className="flex-1 text-xs text-gray-500">{r.time}</span>
-          <span className="font-bold text-primary-700">
-            ¥{r.price.toLocaleString()}
-            <span className="text-xs font-normal text-gray-400">{r.unit}</span>
-          </span>
-        </div>
-      ))}
+// 料金の 1 マス（押せない表示）
+const PriceTile: React.FC<{ icon: React.ReactNode; label: string; time: string; price: number; unit: string }> = ({ icon, label, time, price, unit }) => (
+  <div className="flex-1 min-w-0 rounded-2xl bg-primary-50/70 px-2 py-3 text-center">
+    <div className="flex items-center justify-center gap-1 text-[0.82rem] font-bold text-ink-soft">
+      {icon}
+      {label}
     </div>
+    <p className="mt-1 text-[1.15rem] font-extrabold text-primary-700 leading-tight">
+      ¥{price.toLocaleString()}
+      <span className="text-[0.72rem] font-bold text-ink-mute">{unit}</span>
+    </p>
+    <p className="text-[0.7rem] text-ink-mute leading-tight mt-0.5">{time}</p>
   </div>
 );
-
-const FacilityIcon: React.FC<{ name: string; className?: string }> = ({ name, className }) => {
-  switch (name) {
-    case 'basketball':
-      return <FaBasketballBall className={className} />;
-    case 'dumbbell':
-      return <FaDumbbell className={className} />;
-    default:
-      return null;
-  }
-};
 
 export const HomePage: React.FC = () => {
   const navigate = useNavigate();
@@ -86,148 +64,120 @@ export const HomePage: React.FC = () => {
     }
   };
 
-  return (
-    <div className="min-h-screen bg-[#eef2f7]">
-      <Header title={locationName} showBack />
+  // カードに出す「〜円から」（料金表から一番安い 1 時間・1 人の料金）
+  const minPrice = (id: FacilityType): { price: number; unit: string } | null => {
+    const t = locationPrices[id];
+    if (!t) return null;
+    const vals = Object.values(t).flatMap((v) => Object.values(v));
+    if (vals.length === 0) return null;
+    return { price: Math.min(...vals), unit: id === 'TRAINING_SHARED' ? '/人' : '/時間' };
+  };
 
-      <main className="p-4 pb-28">
-        {/* ヒーローセクション */}
-        <div className="text-center mb-8 pt-4 animate-fade-in-up">
-          <div className="inline-flex items-center justify-center w-16 h-16 bg-gradient-to-br from-primary-500 to-primary-400 rounded-2xl shadow-glow mb-4 animate-float">
-            <FiMapPin className="w-8 h-8 text-white" />
-          </div>
-          <h2 className="text-2xl font-bold text-primary-800 mb-2">
-            施設を選択してください
-          </h2>
-          <p className="text-gray-500 text-sm">
-            利用したい施設をタップしてください
-          </p>
-        </div>
+  return (
+    <div className="min-h-screen bg-[#f2f7fc]">
+      <Header title="施設をえらぶ" subtitle={locationName} showBack />
+
+      <main className="px-4 pt-4 pb-32">
+        <FlowSteps current={2} />
 
         {/* 施設カード */}
         <div className="space-y-4 stagger-children">
-          {facilities.map((facility) => (
-            <button
-              key={facility.id}
-              onClick={() => handleFacilitySelect(facility.id)}
-              className={clsx('choice-card overflow-hidden', facilityType === facility.id && 'selected')}
-            >
-              <div className="p-5 pb-4">
-                {/* ヘッダー行: アイコン + 名称 + 営業時間 + 選択インジケーター */}
-                <div className="flex items-center gap-4">
-                  <div className={clsx(
-                    'w-14 h-14 rounded-xl flex items-center justify-center transition-all duration-300 shadow-sm flex-shrink-0',
-                    facilityType === facility.id
-                      ? 'bg-gradient-to-br from-primary-500 to-primary-400 text-white shadow-button'
-                      : 'bg-sky-50 text-primary-400'
-                  )}>
-                    <FacilityIcon name={facility.iconName} className="w-7 h-7" />
+          {facilities.map((facility) => {
+            const selected = facilityType === facility.id;
+            const mp = minPrice(facility.id);
+            return (
+              <button
+                key={facility.id}
+                onClick={() => handleFacilitySelect(facility.id)}
+                className={clsx('tap-card overflow-hidden', selected && 'selected')}
+                aria-pressed={selected}
+              >
+                <div className="flex items-center gap-3 p-3 pr-4">
+                  <div className="w-24 h-24 flex-shrink-0 rounded-2xl bg-white overflow-hidden">
+                    <img src={FACILITY_ILLUST[facility.id]} alt="" className="w-full h-full object-contain" />
                   </div>
                   <div className="flex-1 min-w-0">
-                    <h3 className="text-lg font-bold text-gray-900 leading-snug">
-                      {facility.name}
+                    <h3 className="text-[1.02rem] font-extrabold text-ink leading-snug whitespace-nowrap">
+                      {facility.name.replace(/（.*）/, '')}
                     </h3>
-                    <div className="flex items-center gap-1 mt-1 text-primary-400">
-                      <FiClock className="w-3.5 h-3.5" />
-                      <p className="text-xs">
-                        {facility.operatingHours}
+                    {facility.id !== 'GYM' && (
+                      <p className="mt-0.5 inline-flex items-center gap-1 text-[0.86rem] font-bold text-sun-700">
+                        {facility.id === 'TRAINING_PRIVATE' ? <FiUser className="w-4 h-4" /> : <FiUsers className="w-4 h-4" />}
+                        {facility.id === 'TRAINING_PRIVATE' ? '貸切' : '相席'}
                       </p>
-                    </div>
+                    )}
+                    <p className="mt-0.5 flex items-center gap-1 text-[0.84rem] text-ink-soft">
+                      <FiClock className="w-4 h-4 text-primary-400" />
+                      {facility.operatingHours}
+                    </p>
+                    {mp && (
+                      <p className="mt-0.5 font-extrabold text-primary-600">
+                        ¥{mp.price.toLocaleString()}
+                        <span className="text-[0.76rem] font-bold text-ink-mute">{mp.unit}〜</span>
+                      </p>
+                    )}
                   </div>
-                  {/* 選択インジケーター */}
-                  <div className={clsx(
-                    'w-7 h-7 rounded-full border-2 flex items-center justify-center flex-shrink-0 transition-all',
-                    facilityType === facility.id
-                      ? 'border-primary-500 bg-primary-500 text-white'
-                      : 'border-gray-300 bg-white text-transparent'
-                  )}>
-                    <FiCheck className="w-4 h-4" />
-                  </div>
+                  <span
+                    className={clsx(
+                      'w-9 h-9 rounded-full border-[3px] flex items-center justify-center flex-shrink-0',
+                      selected ? 'bg-primary-500 border-primary-500 text-white' : 'bg-white border-[#cfdceb] text-transparent'
+                    )}
+                  >
+                    <FiCheck className="w-5 h-5" />
+                  </span>
                 </div>
-                {/* 説明: カードの横幅いっぱいに表示 */}
-                {facility.description && (
-                  <p className="text-[13px] text-gray-600 mt-3 pt-3 border-t border-gray-100 leading-relaxed whitespace-pre-wrap">
-                    {facility.description}
-                  </p>
-                )}
-              </div>
-              {/* タップ可能であることを示すフッター帯 */}
-              <div className={clsx(
-                'px-5 py-2 text-xs font-bold flex items-center justify-center gap-1 border-t',
-                facilityType === facility.id
-                  ? 'bg-primary-500 text-white border-primary-500'
-                  : 'bg-sky-50 text-primary-600 border-gray-100'
-              )}>
-                {facilityType === facility.id ? (
-                  <>
-                    <FiCheck className="w-3.5 h-3.5" />
-                    選択中
-                  </>
-                ) : (
-                  <>
-                    タップして選択
-                    <FiChevronRight className="w-3.5 h-3.5" />
-                  </>
-                )}
-              </div>
-            </button>
-          ))}
+              </button>
+            );
+          })}
         </div>
 
-        {/* 料金表 */}
-        <div className="mt-8 panel animate-fade-in-up">
-          <div className="panel-header">
-            <FaYenSign className="w-4 h-4" />
-            料金表（税込）
-          </div>
-
-          <div className="panel-body space-y-5">
-            {/* 体育館料金 */}
+        {/* 料金表（表示のみ） */}
+        <section className="mt-8 box p-4 animate-fade-in-up">
+          <h2 className="sec-title">
+            <span className="sec-num">
+              <FaYenSign className="w-4 h-4" />
+            </span>
+            料金<span className="text-[0.8rem] font-bold text-ink-mute">（税込）</span>
+          </h2>
+          <div className="space-y-5">
             {locationPrices.GYM && (
-              <PriceSection
-                icon={<FaBasketballBall className="w-3.5 h-3.5 text-primary-500" />}
-                title="体育館"
-                rows={[
-                  { label: '平日', time: dayRange, price: locationPrices.GYM.WEEKDAY.DAYTIME, unit: '/h' },
-                  { label: '平日', time: '17:00-21:00', price: locationPrices.GYM.WEEKDAY.EVENING, unit: '/h' },
-                  { label: '土日祝', time: '終日', price: locationPrices.GYM.WEEKEND.DAYTIME, unit: '/h' },
-                ]}
-              />
+              <div>
+                <p className="flex items-center gap-2 font-extrabold text-ink mb-2">
+                  <FaBasketballBall className="w-4 h-4 text-sun-500" />
+                  体育館
+                </p>
+                <div className="flex gap-2">
+                  <PriceTile icon={<FiSun className="w-4 h-4 text-sun-500" />} label="平日昼" time={dayRange} price={locationPrices.GYM.WEEKDAY.DAYTIME} unit="/h" />
+                  <PriceTile icon={<FiMoon className="w-4 h-4 text-primary-500" />} label="平日夜" time="17:00-21:00" price={locationPrices.GYM.WEEKDAY.EVENING} unit="/h" />
+                  <PriceTile icon={<FiFlag className="w-4 h-4 text-red-400" />} label="土日祝" time="終日" price={locationPrices.GYM.WEEKEND.DAYTIME} unit="/h" />
+                </div>
+              </div>
             )}
-
-            {/* トレーニングルーム（貸切）料金 */}
-            {locationPrices.TRAINING_PRIVATE && (
-              <PriceSection
-                icon={<FaDumbbell className="w-3.5 h-3.5 text-primary-500" />}
-                title="トレーニングルーム（貸切）"
-                rows={[
-                  { label: '全日', time: `${openTime}-21:00`, price: locationPrices.TRAINING_PRIVATE.WEEKDAY.ALLDAY, unit: '/h' },
-                ]}
-              />
-            )}
-
-            {/* トレーニングルーム（相席）料金 */}
-            {locationPrices.TRAINING_SHARED && (
-              <PriceSection
-                icon={<FaDumbbell className="w-3.5 h-3.5 text-primary-500" />}
-                title="トレーニングルーム（相席）"
-                rows={[
-                  { label: '全日', time: `${openTime}-21:00`, price: locationPrices.TRAINING_SHARED.WEEKDAY.ALLDAY, unit: '/人' },
-                ]}
-              />
+            {(locationPrices.TRAINING_PRIVATE || locationPrices.TRAINING_SHARED) && (
+              <div>
+                <p className="flex items-center gap-2 font-extrabold text-ink mb-2">
+                  <FaDumbbell className="w-4 h-4 text-sun-500" />
+                  トレーニングルーム
+                </p>
+                <div className="flex gap-2">
+                  {locationPrices.TRAINING_PRIVATE && (
+                    <PriceTile icon={<FiUser className="w-4 h-4 text-primary-500" />} label="貸切" time={`${openTime}-21:00`} price={locationPrices.TRAINING_PRIVATE.WEEKDAY.ALLDAY} unit="/h" />
+                  )}
+                  {locationPrices.TRAINING_SHARED && (
+                    <PriceTile icon={<FiUsers className="w-4 h-4 text-primary-500" />} label="相席" time={`${openTime}-21:00`} price={locationPrices.TRAINING_SHARED.WEEKDAY.ALLDAY} unit="/人" />
+                  )}
+                </div>
+              </div>
             )}
           </div>
-        </div>
+        </section>
       </main>
 
       {/* 固定フッター */}
-      <div className="fixed bottom-0 left-0 right-0 p-4 bg-white/80 backdrop-blur-lg border-t border-primary-100/30 animate-slide-up">
-        <Button
-          fullWidth
-          disabled={!facilityType}
-          onClick={handleNext}
-        >
-          次へ進む
+      <div className="footer-bar animate-slide-up">
+        <Button fullWidth disabled={!facilityType} onClick={handleNext}>
+          {facilityType ? '次へ' : '施設をえらぶ'}
+          {facilityType && <FiArrowRight className="w-5 h-5" />}
         </Button>
       </div>
     </div>

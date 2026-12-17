@@ -2,118 +2,207 @@
 @tailwind components;
 @tailwind utilities;
 
+/*
+ * デザインの決まり（2026-12 刷新）
+ * - 押せるもの: 色＋下にふちの影（.btn / .tap-card / .tap-chip）。押すと沈む。高さ 44px 以上
+ * - 押せないもの: 影も枠もない平らな面（.flat / .info-row）。丸い色つきの形にしない
+ * - 入れ物: 細い線かうすい背景だけ（.box / .box-soft）。影なし・入れ子にしない
+ * - 入力欄: 白＋内側の影でへこませる（.field）
+ * - 日本語: 本文 17px・行間 1.8・字間 0.04em
+ */
+
 @layer base {
   html {
-    font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif;
+    font-family: 'M PLUS Rounded 1c', 'Hiragino Maru Gothic ProN', 'Hiragino Sans', -apple-system, BlinkMacSystemFont, 'Noto Sans JP', sans-serif;
+    font-size: 17px;
     -webkit-font-smoothing: antialiased;
     -moz-osx-font-smoothing: grayscale;
+    -webkit-tap-highlight-color: transparent;
   }
 
   body {
-    @apply text-gray-900;
-    background: #eef2f7;
+    @apply text-ink;
+    background: #f2f7fc;
     min-height: 100vh;
+    line-height: 1.8;
+    letter-spacing: 0.04em;
+  }
+
+  h1, h2, h3, h4 {
+    letter-spacing: 0.05em;
+    line-height: 1.5;
+  }
+
+  button {
+    letter-spacing: 0.05em;
   }
 }
 
 @layer components {
+  /* ===== 押せるもの ===== */
+  .btn {
+    @apply inline-flex items-center justify-center gap-2 min-h-[52px] px-5 rounded-2xl font-bold
+           transition-[transform,box-shadow,background-color] duration-100 select-none
+           active:translate-y-[4px] active:shadow-none
+           disabled:cursor-not-allowed disabled:translate-y-0;
+    font-size: 1.06rem;
+  }
+  .btn-blue {
+    @apply btn bg-primary-500 text-white shadow-press
+           disabled:bg-gray-300 disabled:text-white disabled:shadow-none;
+  }
+  .btn-sun {
+    @apply btn bg-sun-500 text-white shadow-press-sun
+           disabled:bg-gray-300 disabled:shadow-none;
+  }
+  .btn-white {
+    @apply btn bg-white text-primary-700 border-2 border-primary-200 shadow-press-white
+           disabled:text-gray-300 disabled:border-gray-200 disabled:shadow-none;
+  }
+  .btn-red {
+    @apply btn bg-white text-red-600 border-2 border-red-300 shadow-press-red
+           disabled:opacity-50 disabled:shadow-none;
+  }
+  .btn-sm {
+    @apply min-h-[44px] px-4 rounded-xl text-[0.94rem];
+  }
+
+  /* 選べるカード（押せる） */
+  .tap-card {
+    @apply relative w-full text-left bg-white rounded-3xl border-2 border-primary-100 shadow-press-white
+           transition-[transform,box-shadow,border-color] duration-100
+           active:translate-y-[4px] active:shadow-none;
+  }
+  .tap-card.selected {
+    @apply border-primary-500 bg-primary-50;
+    box-shadow: 0 4px 0 0 #1f6cc0;
+  }
+
+  /* 小さく選べるもの（時間・回数など） */
+  .tap-chip {
+    @apply inline-flex items-center justify-center gap-1.5 min-h-[48px] px-3 rounded-xl font-bold
+           bg-white text-primary-700 border-2 border-primary-200 shadow-press-white
+           transition-[transform,box-shadow] duration-100
+           active:translate-y-[3px] active:shadow-none
+           disabled:text-gray-300 disabled:border-gray-200 disabled:shadow-none disabled:translate-y-0;
+  }
+  .tap-chip.selected {
+    @apply bg-primary-500 text-white border-primary-500 shadow-press-sm;
+  }
+
+  /* 丸い戻る・送るボタン */
+  .tap-round {
+    @apply inline-flex items-center justify-center w-11 h-11 rounded-full bg-white text-primary-600
+           border-2 border-primary-100 shadow-press-white
+           active:translate-y-[3px] active:shadow-none transition-[transform,box-shadow] duration-100
+           disabled:text-gray-300 disabled:shadow-none disabled:translate-y-0;
+  }
+
+  /* ===== 入れ物（影なし） ===== */
+  .box {
+    @apply bg-white rounded-3xl border border-[#e1eaf3];
+  }
+  .box-soft {
+    @apply bg-primary-50/70 rounded-2xl;
+  }
+
+  /* ===== 押せないもの ===== */
+  .sec-title {
+    @apply flex items-center gap-2.5 text-[1.18rem] font-extrabold text-ink mb-3;
+  }
+  .sec-num {
+    @apply flex-shrink-0 w-8 h-8 rounded-lg bg-sun-100 text-sun-700 text-[0.95rem] font-extrabold
+           flex items-center justify-center;
+  }
+  .info-row {
+    @apply flex items-center gap-3 py-2;
+  }
+  .info-icon {
+    @apply flex-shrink-0 w-10 h-10 rounded-xl bg-primary-50 text-primary-500 flex items-center justify-center;
+  }
+  .note {
+    @apply text-[0.88rem] text-ink-mute leading-[1.8];
+  }
+
+  /* ===== 入力欄（へこみ） ===== */
+  .field {
+    @apply w-full min-h-[52px] px-4 rounded-xl bg-white border-2 border-[#d5e1ee] shadow-field text-ink
+           outline-none transition-colors focus:border-primary-400;
+    font-size: 1rem;
+  }
+
+  /* 画面下に固定する操作エリア */
+  .footer-bar {
+    @apply fixed bottom-0 left-0 right-0 z-40 px-4 pt-3 pb-4 bg-white/95 backdrop-blur border-t border-[#e1eaf3];
+    padding-bottom: max(1rem, env(safe-area-inset-bottom));
+  }
+
+  /* ===== 以前からのクラス（管理画面などで使用） ===== */
   .btn-primary {
-    @apply bg-gradient-to-r from-primary-500 to-primary-400 text-white font-semibold py-3 px-6 rounded-xl
-           hover:from-primary-600 hover:to-primary-500 active:from-primary-700 active:to-primary-600
-           disabled:from-gray-300 disabled:to-gray-300 disabled:cursor-not-allowed
-           transition-all duration-300 shadow-button hover:shadow-button-hover
-           transform hover:-translate-y-0.5 active:translate-y-0;
+    @apply btn-blue;
   }
 
   .btn-line {
-    @apply bg-line-green text-white font-semibold py-3 px-6 rounded-xl
-           hover:bg-line-green-dark active:opacity-90
-           disabled:bg-gray-300 disabled:cursor-not-allowed
-           transition-all duration-300 shadow-md hover:shadow-lg
-           transform hover:-translate-y-0.5 active:translate-y-0;
+    @apply btn bg-line-green text-white shadow-[0_4px_0_0_#04893b] disabled:bg-gray-300 disabled:shadow-none;
   }
 
   .btn-secondary {
-    @apply bg-white text-gray-700 font-semibold py-3 px-6 rounded-xl
-           border-2 border-gray-200
-           hover:bg-sky-50 hover:border-primary-200 active:bg-sky-100
-           disabled:bg-gray-100 disabled:cursor-not-allowed
-           transition-all duration-300 shadow-sm hover:shadow-card
-           transform hover:-translate-y-0.5 active:translate-y-0;
+    @apply btn-white;
   }
 
   .card {
-    @apply bg-white rounded-2xl shadow-card border border-gray-100/50 p-4
-           backdrop-blur-sm transition-all duration-300;
+    @apply bg-white rounded-2xl border border-gray-200 p-4;
   }
 
   .card-hover {
-    @apply card hover:shadow-card-hover hover:-translate-y-1;
+    @apply card;
   }
 
   .input {
-    @apply w-full px-4 py-3 border-2 border-gray-200 rounded-xl
-           focus:ring-2 focus:ring-primary-200 focus:border-primary-500
-           outline-none transition-all duration-300
-           bg-white hover:border-primary-200;
+    @apply w-full px-4 py-3 border-2 border-gray-200 rounded-xl shadow-field
+           focus:border-primary-500 outline-none transition-colors bg-white;
   }
 
   .pin-input {
-    @apply w-14 h-14 text-center text-2xl font-bold border-2 border-gray-200 rounded-xl
-           focus:ring-2 focus:ring-primary-200 focus:border-primary-500
-           outline-none transition-all duration-300
-           bg-white hover:border-primary-200;
+    @apply w-14 h-14 text-center text-2xl font-bold border-2 border-gray-200 rounded-xl shadow-field
+           focus:border-primary-500 outline-none bg-white;
   }
 
   .facility-card {
-    @apply bg-white rounded-2xl shadow-card border-2 border-gray-100 p-5
-           cursor-pointer transition-all duration-300
-           hover:shadow-card-hover hover:-translate-y-1 hover:border-primary-200;
+    @apply tap-card p-5;
   }
 
   .facility-card.selected {
-    @apply border-primary-500 bg-gradient-to-br from-white to-sky-50 shadow-card-hover;
+    @apply border-primary-500 bg-primary-50;
   }
 
-  /* セクションパネル: 濃色ヘッダー帯＋白ボディで役割を明確に区切る */
+  /* セクションパネル（管理画面で使用） */
   .panel {
-    @apply bg-white rounded-2xl shadow-card border border-gray-200 overflow-hidden;
+    @apply bg-white rounded-2xl border border-gray-200 overflow-hidden;
   }
 
   .panel-header {
-    @apply px-4 py-3 bg-gradient-to-r from-primary-600 to-primary-500 text-white
-           font-bold text-sm flex items-center gap-2;
+    @apply px-4 py-3 bg-primary-600 text-white font-bold text-sm flex items-center gap-2;
   }
 
   .panel-body {
     @apply p-4;
   }
 
-  /* 選択式カードボタン: 「押せる」ことがひと目で分かる装飾 */
   .choice-card {
-    @apply w-full text-left rounded-2xl border-2 transition-all duration-200
-           bg-white border-gray-300 shadow-card
-           active:scale-[0.99] hover:border-primary-300 hover:shadow-card-hover;
+    @apply tap-card;
   }
 
   .choice-card.selected {
-    @apply border-primary-500 bg-gradient-to-br from-sky-50 to-white
-           shadow-card-hover ring-2 ring-primary-200;
+    @apply border-primary-500 bg-primary-50;
   }
 
-  /* Glass morphism effect */
   .glass {
     @apply bg-white/80 backdrop-blur-lg border border-white/20;
   }
 
-  /* Section title decoration */
   .section-title {
-    @apply font-bold text-gray-900 relative inline-block;
-  }
-
-  .section-title::after {
-    content: '';
-    @apply absolute bottom-0 left-0 w-full h-0.5 bg-gradient-to-r from-primary-500 to-transparent rounded-full;
+    @apply font-bold text-gray-900;
   }
 }
 
@@ -145,6 +234,7 @@
 /* Custom scrollbar */
 ::-webkit-scrollbar {
   width: 4px;
+  height: 4px;
 }
 
 ::-webkit-scrollbar-track {
@@ -152,6 +242,15 @@
 }
 
 ::-webkit-scrollbar-thumb {
-  background: rgba(44, 118, 169, 0.2);
+  background: rgba(47, 134, 222, 0.25);
   border-radius: 999px;
+}
+
+/* 管理画面: 以前の文字サイズ・行間に戻す */
+html.admin-mode {
+  font-size: 16px;
+}
+html.admin-mode body {
+  line-height: 1.5;
+  letter-spacing: normal;
 }

@@ -2864,6 +2864,12 @@ export const AdminPage: React.FC = () => {
   const navigate = useNavigate();
   const { loaded, isAdmin } = useUserStore();
 
+  // 管理画面は情報量が多いので、利用者画面用の大きめの文字設定（html 17px・広い行間）を外す
+  React.useEffect(() => {
+    document.documentElement.classList.add('admin-mode');
+    return () => document.documentElement.classList.remove('admin-mode');
+  }, []);
+
   // 管理者以外は利用者画面へ戻す（API 側も ADMIN_LINE_USER_IDS で 403 を返すが、画面でも隠す）
   React.useEffect(() => {
     if (loaded && !isAdmin) navigate('/', { replace: true });

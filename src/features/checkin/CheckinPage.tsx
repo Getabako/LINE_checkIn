@@ -2,8 +2,9 @@ import React from 'react';
 import { useNavigate } from 'react-router-dom';
 import { format, addDays, isToday, isTomorrow, getDay, isSameDay, startOfDay } from 'date-fns';
 import { ja } from 'date-fns/locale';
-import { FaBasketballBall, FaDumbbell } from 'react-icons/fa';
-import { FiCheck, FiCalendar, FiRepeat, FiChevronLeft, FiChevronRight } from 'react-icons/fi';
+import { FiCheck, FiCalendar, FiRepeat, FiChevronLeft, FiChevronRight, FiX, FiUsers, FiRotateCcw, FiClock, FiArrowRight } from 'react-icons/fi';
+import { FlowSteps } from '../../components/common/FlowSteps';
+import { FACILITY_ILLUST } from '../../lib/illust';
 import { Header } from '../../components/common/Header';
 import { Button } from '../../components/common/Button';
 import { Loading } from '../../components/common/Loading';
@@ -17,17 +18,6 @@ import {
 } from '../../lib/price';
 import { checkinApi, AvailabilityInfo, LocationId, FacilityType } from '../../lib/api';
 import clsx from 'clsx';
-
-const FacilityIcon: React.FC<{ name: string; className?: string }> = ({ name, className }) => {
-  switch (name) {
-    case 'basketball':
-      return <FaBasketballBall className={className} />;
-    case 'dumbbell':
-      return <FaDumbbell className={className} />;
-    default:
-      return null;
-  }
-};
 
 const WEEKDAY_LABELS = ['日', '月', '火', '水', '木', '金', '土'];
 
@@ -84,7 +74,7 @@ const DialColumn: React.FC<{
       <div
         ref={ref}
         onScroll={handleScroll}
-        className="w-14 overflow-y-auto snap-y snap-mandatory rounded-xl bg-white border-2 border-indigo-200 [&::-webkit-scrollbar]:hidden"
+        className="w-16 overflow-y-auto snap-y snap-mandatory rounded-xl bg-white border-2 border-[#d5e1ee] shadow-field [&::-webkit-scrollbar]:hidden"
         style={{ height: DIAL_ITEM_H * 3, scrollbarWidth: 'none' }}
       >
         <div style={{ height: DIAL_ITEM_H }} />
@@ -94,7 +84,7 @@ const DialColumn: React.FC<{
               key={`${copy}-${v}`}
               className={clsx(
                 'flex items-center justify-center snap-center transition-colors',
-                v === value ? 'text-indigo-700 text-xl font-bold' : 'text-gray-300 text-base font-semibold'
+                v === value ? 'text-primary-700 text-2xl font-extrabold' : 'text-gray-300 text-lg font-bold'
               )}
               style={{ height: DIAL_ITEM_H }}
             >
@@ -106,7 +96,7 @@ const DialColumn: React.FC<{
       </div>
       {/* 中央の選択帯 */}
       <div
-        className="pointer-events-none absolute left-1 right-1 top-1/2 -translate-y-1/2 border-y-2 border-indigo-300/70"
+        className="pointer-events-none absolute left-1 right-1 top-1/2 -translate-y-1/2 border-y-2 border-primary-300/70"
         style={{ height: DIAL_ITEM_H }}
       />
     </div>
@@ -123,7 +113,7 @@ const CountDial: React.FC<{ value: number; onChange: (v: number) => void }> = ({
     <div className="flex items-center justify-center gap-2">
       <DialColumn values={DIGITS} value={tens} onChange={(t) => set(t, ones)} />
       <DialColumn values={DIGITS} value={ones} onChange={(o) => set(tens, o)} />
-      <span className="text-base font-bold text-indigo-700 ml-1">回</span>
+      <span className="text-lg font-extrabold text-primary-700 ml-1">回</span>
     </div>
   );
 };
@@ -164,15 +154,15 @@ const MonthJumpCalendar: React.FC<{
 
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 p-6" onClick={onClose}>
-      <div className="w-full max-w-sm bg-white rounded-2xl shadow-xl p-4" onClick={(e) => e.stopPropagation()}>
+      <div className="w-full max-w-sm bg-white rounded-3xl shadow-xl p-4" onClick={(e) => e.stopPropagation()}>
         <div className="flex items-center justify-between mb-3">
           <button type="button" onClick={() => canPrevMonth && setViewMonth(prevMonth)} disabled={!canPrevMonth}
-            className="p-2 rounded-lg text-primary-500 disabled:text-gray-200" aria-label="前の月">
+            className="tap-round" aria-label="前の月">
             <FiChevronLeft className="w-5 h-5" />
           </button>
-          <p className="font-bold text-gray-800">{format(viewMonth, 'yyyy年M月', { locale: ja })}</p>
+          <p className="text-lg font-extrabold text-ink">{format(viewMonth, 'yyyy年M月', { locale: ja })}</p>
           <button type="button" onClick={() => canNextMonth && setViewMonth(nextMonth)} disabled={!canNextMonth}
-            className="p-2 rounded-lg text-primary-500 disabled:text-gray-200" aria-label="次の月">
+            className="tap-round" aria-label="次の月">
             <FiChevronRight className="w-5 h-5" />
           </button>
         </div>
@@ -193,7 +183,7 @@ const MonthJumpCalendar: React.FC<{
                 disabled={!selectable}
                 onClick={() => { onPick(d); onClose(); }}
                 className={clsx(
-                  'h-9 rounded-lg text-sm font-semibold transition-colors',
+                  'h-11 rounded-xl text-[0.95rem] font-bold transition-colors',
                   !selectable
                     ? 'text-gray-200 cursor-not-allowed'
                     : isToday(d)
@@ -206,7 +196,7 @@ const MonthJumpCalendar: React.FC<{
             );
           })}
         </div>
-        <p className="text-[11px] text-gray-400 text-center mt-3">日付をタップするとその週の空き状況へ移動します（本日〜90日先まで）</p>
+        <p className="note text-center mt-3">日付をタップ → その週の空きへ（90日先まで）</p>
       </div>
     </div>
   );
@@ -252,50 +242,49 @@ const WeeklyTimetable: React.FC<{
   const canNext = addDays(weekStart, 6) < maxD;
 
   return (
-    <div className="border border-gray-200 rounded-xl bg-white overflow-hidden shadow-sm">
+    <div className="border border-[#e1eaf3] rounded-2xl bg-white overflow-hidden">
       {/* 週ナビ */}
-      <div className="px-3 pt-3 pb-2.5 bg-white border-b border-gray-100">
+      <div className="px-3 pt-3 pb-3 bg-white border-b border-[#e1eaf3]">
         <div className="flex items-center justify-between">
           <button type="button" onClick={() => canPrev && setWeekStart(addDays(weekStart, -7))} disabled={!canPrev}
-            className="w-9 h-9 rounded-full border border-gray-200 bg-white shadow-sm flex items-center justify-center text-primary-500 active:scale-95 transition-all disabled:text-gray-200 disabled:shadow-none"
+            className="tap-round"
             aria-label="前の週">
             <FiChevronLeft className="w-5 h-5" />
           </button>
-          <p className="text-base font-bold text-gray-800">
+          <p className="text-[1.1rem] font-extrabold text-ink">
             {format(weekStart, 'M/d', { locale: ja })} <span className="text-gray-400 font-normal">〜</span> {format(addDays(weekStart, 6), 'M/d', { locale: ja })}
           </p>
           <button type="button" onClick={() => canNext && setWeekStart(addDays(weekStart, 7))} disabled={!canNext}
-            className="w-9 h-9 rounded-full border border-gray-200 bg-white shadow-sm flex items-center justify-center text-primary-500 active:scale-95 transition-all disabled:text-gray-200 disabled:shadow-none"
+            className="tap-round"
             aria-label="次の週">
             <FiChevronRight className="w-5 h-5" />
           </button>
         </div>
-        <div className="flex items-center justify-center gap-2 mt-2">
-          <button type="button" onClick={() => setWeekStart(sundayOf(new Date()))}
-            className="px-4 py-1.5 rounded-full border-2 border-primary-200 bg-white text-xs font-bold text-primary-600 shadow-sm active:scale-95 transition-all">
-            今週へ
+        <div className="grid grid-cols-2 gap-2 mt-3">
+          <button type="button" onClick={() => setWeekStart(sundayOf(new Date()))} className="btn-white btn-sm">
+            <FiRotateCcw className="w-4 h-4" />
+            今週
           </button>
-          <button type="button" onClick={() => setShowJump(true)}
-            className="px-4 py-1.5 rounded-full bg-primary-500 text-xs font-bold text-white shadow-button active:scale-95 transition-all flex items-center gap-1.5">
-            <FiCalendar className="w-3.5 h-3.5" />
-            日付を指定
+          <button type="button" onClick={() => setShowJump(true)} className="btn-blue btn-sm">
+            <FiCalendar className="w-4 h-4" />
+            日付から
           </button>
         </div>
       </div>
 
       {loading ? (
         <div className="py-10">
-          <Loading text="空き状況を読み込み中..." />
+          <Loading text="空きを確認中..." />
         </div>
       ) : (
         <div className="overflow-x-auto">
           <table className="border-collapse text-center select-none">
             <thead>
-              <tr className="bg-gray-50">
-                <th className="sticky left-0 z-10 bg-gray-50 px-2 py-2 text-[11px] font-bold text-gray-600 border-b border-r border-gray-200 min-w-[64px]">日付</th>
+              <tr className="bg-primary-50">
+                <th className="sticky left-0 z-10 bg-primary-50 px-2 py-2 text-[0.75rem] font-bold text-ink-soft border-b border-r border-[#e1eaf3] min-w-[72px]"></th>
                 {hours.map((h) => (
-                  <th key={h} className="px-1 py-2 text-[10px] font-bold text-gray-500 border-b border-gray-200 min-w-[40px]">
-                    {String(h).padStart(2, '0')}:00
+                  <th key={h} className="px-1 py-2 text-[0.8rem] font-extrabold text-primary-700 border-b border-[#e1eaf3] min-w-[46px]">
+                    {h}時
                   </th>
                 ))}
               </tr>
@@ -309,8 +298,8 @@ const WeeklyTimetable: React.FC<{
                 return (
                   <tr key={dStr}>
                     <td className={clsx(
-                      'sticky left-0 z-10 bg-white px-2 py-1.5 text-[11px] font-semibold border-b border-r border-gray-100 whitespace-nowrap',
-                      dow === 0 ? 'text-red-400' : dow === 6 ? 'text-blue-400' : 'text-gray-700'
+                      'sticky left-0 z-10 bg-white px-2 py-1 text-[0.82rem] font-bold border-b border-r border-[#e1eaf3] whitespace-nowrap',
+                      dow === 0 ? 'text-red-500' : dow === 6 ? 'text-primary-500' : 'text-ink'
                     )}>
                       {format(d, 'M/d', { locale: ja })}({WEEKDAY_LABELS[dow]})
                     </td>
@@ -323,30 +312,30 @@ const WeeklyTimetable: React.FC<{
                       if (!inRange) {
                         cell = <span className="text-gray-200">-</span>;
                       } else if (facilityType === 'TRAINING_SHARED') {
-                        cell = <span className={clsx('font-bold', bookable ? 'text-emerald-600' : 'text-red-400')}>{count}</span>;
+                        cell = <span className={clsx('font-extrabold', bookable ? 'text-emerald-600' : 'text-red-400')}>{count}</span>;
                       } else if (count > 0) {
-                        cell = '';
+                        cell = <FiX className="w-3.5 h-3.5 text-[#b8c4d1]" />;
                       } else {
-                        cell = <span className="text-emerald-600 font-bold">○</span>;
+                        cell = <span className="w-5 h-5 rounded-full border-[3px] border-emerald-500" />;
                       }
                       return (
-                        <td key={h} className="p-0 border-b border-gray-50">
+                        <td key={h} className="p-[3px] border-b border-[#f0f4f8]">
                           <button
                             type="button"
                             onClick={() => bookable && onSelectSlot(d, `${String(h).padStart(2, '0')}:00`)}
                             disabled={!bookable}
                             className={clsx(
-                              'w-full h-9 text-[12px] flex items-center justify-center transition-colors',
+                              'w-full h-10 rounded-lg text-[0.85rem] flex items-center justify-center transition-colors',
                               selected
-                                ? 'bg-primary-500 text-white'
+                                ? 'bg-primary-500 text-white shadow-press-sm'
                                 : !inRange
-                                  ? 'bg-gray-50 cursor-not-allowed'
+                                  ? 'bg-transparent cursor-not-allowed'
                                   : count >= capacity
-                                    ? 'bg-blue-100 cursor-not-allowed'
-                                    : 'hover:bg-emerald-50'
+                                    ? 'bg-[#eef1f5] cursor-not-allowed'
+                                    : 'bg-emerald-50 active:bg-emerald-100'
                             )}
                           >
-                            {selected ? <FiCheck className="w-3.5 h-3.5" /> : cell}
+                            {selected ? <FiCheck className="w-5 h-5" /> : cell}
                           </button>
                         </td>
                       );
@@ -370,10 +359,10 @@ const WeeklyTimetable: React.FC<{
       )}
 
       {/* 凡例 */}
-      <div className="flex items-center justify-center flex-wrap gap-x-3 gap-y-1 px-2 py-2 text-[11px] text-gray-500 border-t border-gray-100">
-        <span><span className="text-emerald-600 font-bold">○</span> 空き（予約可能）</span>
-        <span><span className="inline-block w-3 h-3 align-middle bg-blue-100 rounded-sm"></span> 予約済</span>
-        {facilityType === 'TRAINING_SHARED' && <span>数字 = 現在の利用人数（定員{capacity}名）</span>}
+      <div className="flex items-center justify-center flex-wrap gap-x-4 gap-y-1 px-2 py-2.5 text-[0.84rem] font-bold text-ink-soft border-t border-[#e1eaf3]">
+        <span className="inline-flex items-center gap-1.5"><span className="w-6 h-6 rounded-md bg-emerald-50 flex items-center justify-center"><span className="w-3.5 h-3.5 rounded-full border-[2.5px] border-emerald-500" /></span>空き</span>
+        <span className="inline-flex items-center gap-1.5"><span className="w-6 h-6 rounded-md bg-[#eef1f5] flex items-center justify-center"><FiX className="w-3 h-3 text-[#b8c4d1]" /></span>予約済</span>
+        {facilityType === 'TRAINING_SHARED' && <span className="inline-flex items-center gap-1"><FiUsers className="w-4 h-4" />数字＝人数（定員{capacity}）</span>}
       </div>
     </div>
   );
@@ -498,12 +487,6 @@ export const CheckinPage: React.FC = () => {
 
   const facility = location ? LOCATION_FACILITIES[location]?.find((f) => f.id === facilityType) : null;
 
-  const formatDateLabel = (d: Date) => {
-    if (isToday(d)) return '今日';
-    if (isTomorrow(d)) return '明日';
-    return format(d, 'M/d(E)', { locale: ja });
-  };
-
   const isDateSelected = (d: Date) => {
     if (multiDateMode) {
       return dates.some((sd) => sd.toDateString() === d.toDateString());
@@ -533,70 +516,45 @@ export const CheckinPage: React.FC = () => {
   const canProceed = startTime && priceInfo && (multiDateMode ? dates.length > 0 : !!date);
 
   return (
-    <div className="min-h-screen bg-[#eef2f7]">
+    <div className="min-h-screen bg-[#f2f7fc]">
       <Header
-        title="日時選択"
+        title="日時をえらぶ"
         subtitle={location ? `${getLocationName(location)}｜${facility?.name || ''}` : undefined}
         showBack
       />
 
-      <main className="p-4 pb-36">
-        {/* 選択中の施設 */}
-        <div className="flex items-center gap-3 p-4 bg-gradient-to-r from-primary-600 to-primary-500 rounded-2xl mb-6 shadow-card animate-fade-in">
-          <div className="w-11 h-11 bg-white/20 text-white rounded-xl flex items-center justify-center">
-            <FacilityIcon name={facility?.iconName || ''} className="w-5 h-5" />
-          </div>
-          <div>
-            <p className="text-[10px] text-primary-100 font-semibold">利用する施設</p>
-            <p className="font-bold text-white">{facility?.name}</p>
-          </div>
+      <main className="px-4 pt-4 pb-40">
+        <FlowSteps current={3} />
+
+        {/* 選択中の施設（表示のみ） */}
+        <div className="flex items-center gap-3 px-3 py-2 box-soft mb-5 animate-fade-in">
+          {facilityType && (
+            <img src={FACILITY_ILLUST[facilityType]} alt="" className="w-14 h-14 rounded-xl bg-white object-contain flex-shrink-0" />
+          )}
+          <p className="font-extrabold text-ink">{facility?.name}</p>
         </div>
 
-        {/* 予約モード選択（セグメントコントロール） */}
-        <section className="mb-6 animate-fade-in-up">
-          <p className="text-xs font-bold text-gray-500 mb-1.5 ml-1">予約タイプを選択</p>
-          <div className="flex gap-1 p-1 bg-gray-300/60 rounded-xl">
-            <button
-              onClick={() => setMultiDateMode(false)}
-              className={clsx(
-                'flex-1 py-2.5 rounded-lg text-sm font-bold transition-all duration-200 flex items-center justify-center gap-1.5',
-                !multiDateMode
-                  ? 'bg-primary-500 text-white shadow-button'
-                  : 'text-gray-600 hover:bg-white/60'
-              )}
-            >
-              <FiCalendar className="w-4 h-4" />
-              単日予約
-            </button>
-            <button
-              onClick={() => setMultiDateMode(true)}
-              className={clsx(
-                'flex-1 py-2.5 rounded-lg text-sm font-bold transition-all duration-200 flex items-center justify-center gap-1.5',
-                multiDateMode
-                  ? 'bg-primary-500 text-white shadow-button'
-                  : 'text-gray-600 hover:bg-white/60'
-              )}
-            >
-              <FiRepeat className="w-4 h-4" />
-              複数日予約
-            </button>
-          </div>
-        </section>
+        {/* 予約モード（押せる 2 択） */}
+        <div className="grid grid-cols-2 gap-3 mb-5 animate-fade-in-up">
+          <button onClick={() => setMultiDateMode(false)} className={clsx('tap-chip !min-h-[56px] text-[1rem]', !multiDateMode && 'selected')}>
+            <FiCalendar className="w-5 h-5" />
+            1日だけ
+          </button>
+          <button onClick={() => setMultiDateMode(true)} className={clsx('tap-chip !min-h-[56px] text-[1rem]', multiDateMode && 'selected')}>
+            <FiRepeat className="w-5 h-5" />
+            複数日
+          </button>
+        </div>
 
-        {/* 日時選択セクション（まとめてスッキリ） */}
-        <section className="mb-6 panel animate-fade-in-up">
-          <div className="panel-header">
-            <FiCalendar className="w-4 h-4" />
-            日時を選択
-          </div>
-          <div className="panel-body">
-
+        {/* 日時 */}
+        <section className="mb-5 animate-fade-in-up">
           {/* 単日モード: 週間タイムテーブルで空き状況を一覧表示 */}
           {!multiDateMode && location && facilityType && (
-            <div className="mb-4">
-              <label className="block text-sm font-semibold text-gray-600 mb-2">
-                利用日・開始時間（空いている枠をタップ）
-              </label>
+            <div className="mb-5">
+              <h2 className="sec-title">
+                <span className="sec-num"><FiCalendar className="w-4 h-4" /></span>
+                空いている枠をタップ
+              </h2>
               <WeeklyTimetable
                 location={location}
                 facilityType={facilityType}
@@ -606,71 +564,61 @@ export const CheckinPage: React.FC = () => {
                 maxDate={dateOptions[dateOptions.length - 1]}
                 onSelectSlot={(d, st) => { setDate(d); setStartTime(st); }}
               />
-              {date && startTime && (
-                <p className="text-sm text-primary-600 mt-2 font-semibold text-center">
-                  選択中: {formatDateLabel(date)}（{format(date, 'M/d(E)', { locale: ja })}）{startTime}〜
-                </p>
-              )}
             </div>
           )}
 
-          {/* 複数日モード: カレンダーグリッド */}
+          {/* 複数日モード: 日付を横に並べる */}
           {multiDateMode && (
-            <div className="mb-4">
-              <label className="block text-sm font-semibold text-gray-600 mb-2">
-                {recurringType ? '基準日を選択' : '利用日（複数選択可）'}
-              </label>
-              <div className="flex gap-2 overflow-x-auto pb-2">
+            <div className="mb-5">
+              <h2 className="sec-title">
+                <span className="sec-num"><FiCalendar className="w-4 h-4" /></span>
+                {recurringType ? '最初の日' : '日付（いくつでも）'}
+              </h2>
+              <div className="flex gap-2 overflow-x-auto pt-1 pb-3 -mx-4 px-4">
                 {dateOptions.map((d) => {
                   const avail = getAvailabilityLabel(d);
                   const isFull = avail?.text === '×';
+                  const sel = isDateSelected(d) && !isFull;
+                  const dow = getDay(d);
                   return (
                     <button
                       key={d.toISOString()}
                       onClick={() => !isFull && handleDateClick(d)}
                       disabled={isFull}
-                      className={clsx(
-                        'flex-shrink-0 px-3 py-2 rounded-lg border-2 text-center min-w-[72px] transition-all relative',
-                        isFull
-                          ? 'border-gray-200 bg-gray-50 text-gray-300 cursor-not-allowed'
-                          : isDateSelected(d)
-                            ? 'border-primary-500 bg-gradient-to-br from-primary-50 to-sky-50 text-primary-700 shadow-sm'
-                            : 'border-gray-100 bg-white text-gray-700 hover:border-primary-200'
-                      )}
+                      className={clsx('tap-chip relative flex-col !gap-0 flex-shrink-0 min-w-[68px] !py-2', sel && 'selected')}
                     >
-                      {isDateSelected(d) && !isFull && (
-                        <div className="absolute -top-1 -right-1 w-4 h-4 bg-primary-500 rounded-full flex items-center justify-center">
-                          <FiCheck className="w-2.5 h-2.5 text-white" />
-                        </div>
+                      {sel && (
+                        <span className="absolute -top-1.5 -right-1.5 w-5 h-5 bg-sun-500 rounded-full flex items-center justify-center">
+                          <FiCheck className="w-3 h-3 text-white" />
+                        </span>
                       )}
-                      {avail && (
-                        <p className={clsx('text-xs font-bold', avail.color)}>{avail.text}</p>
-                      )}
-                      <p className="text-xs font-bold">{formatDateLabel(d)}</p>
-                      <p className="text-[10px] text-gray-400">
-                        {format(d, 'M/d', { locale: ja })}
-                      </p>
+                      <span className={clsx('text-[0.78rem]', !sel && (dow === 0 ? 'text-red-500' : dow === 6 ? 'text-primary-500' : 'text-ink-mute'))}>
+                        {isToday(d) ? '今日' : isTomorrow(d) ? '明日' : format(d, '(E)', { locale: ja })}
+                      </span>
+                      <span className="text-[1.05rem] leading-tight">{format(d, 'M/d')}</span>
+                      {avail && <span className={clsx('text-[0.8rem] font-extrabold', sel ? 'text-white' : avail.color)}>{avail.text}</span>}
                     </button>
                   );
                 })}
               </div>
               {dates.length > 0 && (
-                <p className="text-sm text-primary-500 mt-2 font-semibold">
-                  {dates.length}日分を選択中
-                </p>
+                <p className="text-[0.95rem] text-primary-600 font-extrabold">{dates.length}日えらんでいます</p>
               )}
             </div>
           )}
 
-          {/* 開始時間・利用時間を横並びに */}
-          <div className="grid grid-cols-2 gap-3">
+          {/* 開始時間 */}
+          <div className="grid grid-cols-1 gap-4">
             <div>
-              <label className="block text-sm font-semibold text-gray-600 mb-2">開始時間</label>
+              <label className="flex items-center gap-1.5 text-[0.95rem] font-extrabold text-ink mb-2">
+                <FiClock className="w-5 h-5 text-primary-500" />
+                開始
+              </label>
               <div className="relative">
                 <select
                   value={startTime || ''}
                   onChange={(e) => setStartTime(e.target.value)}
-                  className="w-full px-4 py-3 pr-10 rounded-xl border-2 border-gray-100 bg-white text-gray-800 text-sm font-semibold appearance-none focus:border-primary-500 focus:outline-none shadow-sm"
+                  className="field appearance-none pr-10 font-bold"
                 >
                   <option value="">選択</option>
                   {(location ? LOCATION_TIME_SLOTS[location] : []).map((time) => (
@@ -679,138 +627,123 @@ export const CheckinPage: React.FC = () => {
                     </option>
                   ))}
                 </select>
-                <div className="absolute right-3 top-1/2 -translate-y-1/2 pointer-events-none text-primary-400 text-xs">▼</div>
+                <FiChevronRight className="absolute right-3 top-1/2 -translate-y-1/2 rotate-90 pointer-events-none text-primary-400 w-5 h-5" />
               </div>
             </div>
+            {/* 利用時間（押せるボタンで選ぶ） */}
             <div>
-              <label className="block text-sm font-semibold text-gray-600 mb-2">利用時間</label>
-              <div className="relative">
-                <select
-                  value={duration}
-                  onChange={(e) => setDuration(Number(e.target.value))}
-                  className="w-full px-4 py-3 pr-10 rounded-xl border-2 border-gray-100 bg-white text-gray-800 text-sm font-semibold appearance-none focus:border-primary-500 focus:outline-none shadow-sm"
-                >
-                  {availableDurations.map((d) => (
-                    <option key={d} value={d}>
-                      {d}時間
-                    </option>
-                  ))}
-                </select>
-                <div className="absolute right-3 top-1/2 -translate-y-1/2 pointer-events-none text-primary-400 text-xs">▼</div>
+              <label className="flex items-center gap-1.5 text-[0.95rem] font-extrabold text-ink mb-2">
+                <FiClock className="w-5 h-5 text-sun-500" />
+                利用時間
+              </label>
+              <div className="grid grid-cols-4 gap-2">
+                {[1, 2, 3, 4].map((d) => (
+                  <button
+                    key={d}
+                    onClick={() => setDuration(d)}
+                    disabled={!availableDurations.includes(d)}
+                    className={clsx('tap-chip', duration === d && 'selected')}
+                  >
+                    {d}時間
+                  </button>
+                ))}
               </div>
             </div>
-          </div>
-          {startTime && (
-            <p className="text-sm text-primary-500 mt-3 font-semibold text-center">
-              {startTime} 〜 {calculateEndTime(startTime, duration)}
-            </p>
-          )}
           </div>
         </section>
 
+        {/* 選んだ内容（表示のみ） */}
+        {startTime && (multiDateMode ? dates.length > 0 : !!date) && (
+          <div className="mb-5 px-4 py-3 rounded-2xl bg-primary-50 flex items-center gap-3 animate-fade-in">
+            <FiCheck className="w-6 h-6 text-primary-500 flex-shrink-0" />
+            <p className="font-extrabold text-primary-800 text-[1.02rem]">
+              {!multiDateMode && date ? `${format(date, 'M/d(E)', { locale: ja })} ` : ''}
+              {startTime} 〜 {calculateEndTime(startTime, duration)}
+            </p>
+          </div>
+        )}
+
         {/* 繰り返し設定（複数日モード時）: 基準日を選んだあとに回数・期間を決める */}
         {multiDateMode && (
-          <section className="mb-6 p-4 bg-gradient-to-r from-indigo-50 to-purple-50 rounded-2xl border border-indigo-100/50 animate-fade-in-up">
-            <h3 className="font-bold text-indigo-800 mb-1 flex items-center gap-2 text-sm">
-              <FiRepeat className="w-4 h-4" />
-              繰り返し設定（任意）
+          <section className="mb-5 box p-4 animate-fade-in-up">
+            <h3 className="sec-title !mb-1">
+              <span className="sec-num"><FiRepeat className="w-4 h-4" /></span>
+              くり返し<span className="text-[0.8rem] font-bold text-ink-mute">（任意）</span>
             </h3>
-            <p className="text-[11px] text-indigo-400 mb-3">
-              {date
-                ? `基準日 ${format(date, 'M/d(E)', { locale: ja })} をもとに、同じ曜日・時間で繰り返し予約します`
-                : '上の「基準日を選択」で日付を選んでから設定してください'}
+            <p className="note mb-3">
+              {date ? `${format(date, 'M/d(E)', { locale: ja })} から同じ曜日・時間` : '先に最初の日をえらぶ'}
             </p>
-            <div className="flex gap-2 mb-3">
+            <div className="grid grid-cols-2 gap-3 mb-4">
               <button
                 onClick={() => setRecurring(recurringType === 'WEEKLY' ? null : 'WEEKLY', recurringCount)}
-                className={clsx(
-                  'flex-1 py-2 rounded-lg border-2 text-xs font-semibold transition-all',
-                  recurringType === 'WEEKLY'
-                    ? 'border-indigo-500 bg-indigo-100 text-indigo-700'
-                    : 'border-gray-200 bg-white text-gray-500'
-                )}
+                className={clsx('tap-chip', recurringType === 'WEEKLY' && 'selected')}
               >
                 毎週
               </button>
               <button
                 onClick={() => setRecurring(recurringType === 'BIWEEKLY' ? null : 'BIWEEKLY', recurringCount)}
-                className={clsx(
-                  'flex-1 py-2 rounded-lg border-2 text-xs font-semibold transition-all',
-                  recurringType === 'BIWEEKLY'
-                    ? 'border-indigo-500 bg-indigo-100 text-indigo-700'
-                    : 'border-gray-200 bg-white text-gray-500'
-                )}
+                className={clsx('tap-chip', recurringType === 'BIWEEKLY' && 'selected')}
               >
                 隔週
               </button>
             </div>
             {recurringType && (
-              <div className="space-y-4">
-                {/* 回数で指定: カードのどこをタップしても選択される */}
+              <div className="space-y-3">
+                {/* 回数で指定: どこをタップしても選択される */}
                 <div
                   onClick={() => setRecurMode('COUNT')}
                   className={clsx(
-                    'rounded-xl p-3 border-2 transition-all cursor-pointer',
-                    recurMode === 'COUNT' ? 'border-indigo-400 bg-white shadow-sm' : 'border-indigo-100 bg-white/40 opacity-70'
+                    'rounded-2xl p-3 border-2 transition-all cursor-pointer',
+                    recurMode === 'COUNT' ? 'border-primary-400 bg-primary-50/60' : 'border-[#e1eaf3] opacity-60'
                   )}
                 >
-                  <p className="text-xs font-bold text-indigo-600 mb-2 flex items-center gap-1.5">
+                  <p className="font-extrabold text-ink mb-2 flex items-center gap-2">
                     <span className={clsx(
-                      'w-4 h-4 rounded-full border-2 flex items-center justify-center flex-shrink-0',
-                      recurMode === 'COUNT' ? 'border-indigo-500 bg-indigo-500' : 'border-gray-300 bg-white'
+                      'w-6 h-6 rounded-full border-2 flex items-center justify-center flex-shrink-0',
+                      recurMode === 'COUNT' ? 'border-primary-500 bg-primary-500' : 'border-gray-300 bg-white'
                     )}>
-                      {recurMode === 'COUNT' && <FiCheck className="w-2.5 h-2.5 text-white" />}
+                      {recurMode === 'COUNT' && <FiCheck className="w-4 h-4 text-white" />}
                     </span>
-                    回数で指定（ダイヤルを回して選択）
+                    回数
                   </p>
                   <CountDial
                     value={recurringCount}
                     onChange={(c) => { setRecurMode('COUNT'); setRecurring(recurringType, c); }}
                   />
                 </div>
-                {/* 終了日で指定: カードのどこをタップしても選択される */}
+                {/* 終了日で指定 */}
                 <div
                   onClick={() => setRecurMode('UNTIL')}
                   className={clsx(
-                    'rounded-xl p-3 border-2 transition-all cursor-pointer',
-                    recurMode === 'UNTIL' ? 'border-indigo-400 bg-white shadow-sm' : 'border-indigo-100 bg-white/40 opacity-70'
+                    'rounded-2xl p-3 border-2 transition-all cursor-pointer',
+                    recurMode === 'UNTIL' ? 'border-primary-400 bg-primary-50/60' : 'border-[#e1eaf3] opacity-60'
                   )}
                 >
-                  <p className="text-xs font-bold text-indigo-600 mb-2 flex items-center gap-1.5">
+                  <p className="font-extrabold text-ink mb-2 flex items-center gap-2">
                     <span className={clsx(
-                      'w-4 h-4 rounded-full border-2 flex items-center justify-center flex-shrink-0',
-                      recurMode === 'UNTIL' ? 'border-indigo-500 bg-indigo-500' : 'border-gray-300 bg-white'
+                      'w-6 h-6 rounded-full border-2 flex items-center justify-center flex-shrink-0',
+                      recurMode === 'UNTIL' ? 'border-primary-500 bg-primary-500' : 'border-gray-300 bg-white'
                     )}>
-                      {recurMode === 'UNTIL' && <FiCheck className="w-2.5 h-2.5 text-white" />}
+                      {recurMode === 'UNTIL' && <FiCheck className="w-4 h-4 text-white" />}
                     </span>
-                    終了日で指定（終了日まで{recurringType === 'BIWEEKLY' ? '隔週' : '毎週'}繰り返し）
+                    終わりの日
                   </p>
-                  <div className="flex items-center gap-2">
-                    <input
-                      type="date"
-                      value={recurringEndDate ? format(recurringEndDate, 'yyyy-MM-dd') : ''}
-                      min={format(new Date(), 'yyyy-MM-dd')}
-                      max={format(addDays(new Date(), RESERVABLE_DAYS - 1), 'yyyy-MM-dd')}
-                      onChange={(e) => {
-                        setRecurMode('UNTIL');
-                        setRecurringEndDate(e.target.value ? new Date(`${e.target.value}T00:00:00`) : null);
-                      }}
-                      className={clsx(
-                        'flex-1 px-3 py-2 rounded-lg border-2 text-sm font-semibold bg-white',
-                        recurMode === 'UNTIL' && recurringEndDate ? 'border-indigo-500 text-indigo-700' : 'border-gray-200 text-gray-500'
-                      )}
-                    />
-                  </div>
-                  {recurMode === 'UNTIL' && !recurringEndDate && (
-                    <p className="text-[10px] text-indigo-400 mt-1.5">終了日を選ぶと、その日まで自動で予約日が追加されます</p>
-                  )}
+                  <input
+                    type="date"
+                    value={recurringEndDate ? format(recurringEndDate, 'yyyy-MM-dd') : ''}
+                    min={format(new Date(), 'yyyy-MM-dd')}
+                    max={format(addDays(new Date(), RESERVABLE_DAYS - 1), 'yyyy-MM-dd')}
+                    onChange={(e) => {
+                      setRecurMode('UNTIL');
+                      setRecurringEndDate(e.target.value ? new Date(`${e.target.value}T00:00:00`) : null);
+                    }}
+                    className="field font-bold"
+                  />
                 </div>
-                <p className="text-[10px] text-indigo-400">
-                  ※予約は{RESERVABLE_DAYS}日先まで（それを超える分は自動で除外）。年間予約は運営にご相談ください。
-                </p>
+                <p className="note">予約は{RESERVABLE_DAYS}日先まで。年間予約は運営へ相談</p>
                 {dates.length > 0 && (
-                  <p className="text-xs font-bold text-indigo-700 text-center">
-                    {dates.length}日分を予約します（{format(dates[0], 'M/d', { locale: ja })} 〜 {format(dates[dates.length - 1], 'M/d', { locale: ja })}）
+                  <p className="font-extrabold text-primary-700 text-center">
+                    {dates.length}日分（{format(dates[0], 'M/d', { locale: ja })} 〜 {format(dates[dates.length - 1], 'M/d', { locale: ja })}）
                   </p>
                 )}
               </div>
@@ -818,67 +751,52 @@ export const CheckinPage: React.FC = () => {
           </section>
         )}
 
-        {/* 料金内訳 */}
+        {/* 料金内訳（表示のみ） */}
         {priceInfo && (
-          <section className="panel animate-scale-in">
-            <div className="panel-header">
-              <span className="text-sm">¥</span>
-              料金内訳
-            </div>
-            <div className="panel-body space-y-2">
+          <section className="box p-4 animate-scale-in">
+            <h3 className="sec-title">
+              <span className="sec-num">¥</span>
+              料金
+            </h3>
+            <div className="space-y-1">
               {!multiDateMode ? (
-                // 単日: 時間帯別
                 priceInfo.breakdown.map((item, index) => (
-                  <div key={index} className="flex justify-between text-sm py-1">
-                    <span className="text-gray-500">
-                      {item.hour}:00 〜 {item.hour + 1}:00
-                    </span>
-                    <span className="font-semibold text-gray-700">¥{item.price.toLocaleString()}</span>
+                  <div key={index} className="flex justify-between text-[0.95rem] py-0.5">
+                    <span className="text-ink-soft">{item.hour}:00 〜 {item.hour + 1}:00</span>
+                    <span className="font-bold text-ink">¥{item.price.toLocaleString()}</span>
                   </div>
                 ))
               ) : (
-                // 複数日: 日付別の合計
-                <>
-                  {dates.map((d, index) => {
-                    const dayResult = location && facilityType && startTime
-                      ? calculatePrice(location, facilityType, d, startTime, duration)
-                      : null;
-                    return (
-                      <div key={index} className="flex justify-between text-sm py-1">
-                        <span className="text-gray-500">
-                          {format(d, 'M/d(E)', { locale: ja })}
-                        </span>
-                        <span className="font-semibold text-gray-700">
-                          ¥{(dayResult?.totalPrice || 0).toLocaleString()}
-                        </span>
-                      </div>
-                    );
-                  })}
-                </>
+                dates.map((d, index) => {
+                  const dayResult = location && facilityType && startTime
+                    ? calculatePrice(location, facilityType, d, startTime, duration)
+                    : null;
+                  return (
+                    <div key={index} className="flex justify-between text-[0.95rem] py-0.5">
+                      <span className="text-ink-soft">{format(d, 'M/d(E)', { locale: ja })}</span>
+                      <span className="font-bold text-ink">¥{(dayResult?.totalPrice || 0).toLocaleString()}</span>
+                    </div>
+                  );
+                })
               )}
-              <div className="border-t-2 border-primary-100 pt-3 mt-3 flex justify-between items-center">
-                <span className="font-bold text-gray-700">
-                  合計{multiDateMode && dates.length > 1 ? `（${dates.length}日分）` : ''}
-                </span>
-                <span className="font-bold text-2xl bg-gradient-to-r from-primary-600 to-primary-400 bg-clip-text text-transparent">
-                  ¥{priceInfo.totalPrice.toLocaleString()}
-                </span>
-              </div>
             </div>
           </section>
         )}
       </main>
 
       {/* 固定フッター */}
-      <div className="fixed bottom-0 left-0 right-0 p-4 bg-white/80 backdrop-blur-lg border-t border-primary-100/30">
-        <div className="flex items-center justify-between mb-3">
-          <span className="text-gray-500 text-sm">お支払い金額</span>
-          <span className="text-xl font-bold bg-gradient-to-r from-primary-600 to-primary-400 bg-clip-text text-transparent">
+      <div className="footer-bar">
+        <div className="flex items-baseline justify-between mb-2 px-1">
+          <span className="text-ink-soft font-bold text-[0.9rem]">
+            合計{multiDateMode && dates.length > 1 ? `（${dates.length}日分）` : ''}
+          </span>
+          <span className="text-[1.6rem] font-extrabold text-primary-600 leading-none">
             ¥{(priceInfo?.totalPrice || 0).toLocaleString()}
           </span>
         </div>
         <Button fullWidth disabled={!canProceed} onClick={handleNext}>
-          確認画面へ
+          {canProceed ? '確認へ' : '日時をえらぶ'}
+          {canProceed && <FiArrowRight className="w-5 h-5" />}
         </Button>
       </div>
     </div>

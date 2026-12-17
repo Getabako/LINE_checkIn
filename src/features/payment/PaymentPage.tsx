@@ -2,25 +2,16 @@ import React from 'react';
 import { useNavigate, useSearchParams } from 'react-router-dom';
 import { format } from 'date-fns';
 import { ja } from 'date-fns/locale';
-import { FiCheckCircle, FiCreditCard, FiShield, FiTag, FiX } from 'react-icons/fi';
-import { FaBasketballBall, FaDumbbell } from 'react-icons/fa';
+import { FiCheckCircle, FiCreditCard, FiShield, FiTag, FiX, FiMapPin, FiCalendar, FiClock, FiKey, FiLock, FiXCircle, FiAlertTriangle, FiFileText, FiArrowRight, FiRepeat } from 'react-icons/fi';
+import { FaApple } from 'react-icons/fa';
+import { FlowSteps } from '../../components/common/FlowSteps';
+import { FACILITY_ILLUST, ILLUST } from '../../lib/illust';
 import { Header } from '../../components/common/Header';
 import { Button } from '../../components/common/Button';
 import { useCheckinStore } from '../../stores/checkinStore';
 import { LOCATION_FACILITIES, getLocationName } from '../../lib/locations';
 import { calculateEndTime, calcMemberDiscount, getEffectiveDiscount } from '../../lib/price';
 import { api, couponApi, membershipApi } from '../../lib/api';
-
-const FacilityIcon: React.FC<{ name: string; className?: string }> = ({ name, className }) => {
-  switch (name) {
-    case 'basketball':
-      return <FaBasketballBall className={className} />;
-    case 'dumbbell':
-      return <FaDumbbell className={className} />;
-    default:
-      return null;
-  }
-};
 
 export const PaymentPage: React.FC = () => {
   const navigate = useNavigate();
@@ -165,120 +156,105 @@ export const PaymentPage: React.FC = () => {
     return null;
   }
 
+  // ご利用にあたって（短い言葉＋アイコン）
+  const notes = [
+    { Icon: FiKey, text: '支払い後に4桁の暗証番号が届く' },
+    { Icon: FiClock, text: '番号は開始10分前〜終了まで有効' },
+    { Icon: FiLock, text: '入口の電子ロックに番号を入力' },
+    { Icon: FiXCircle, text: 'キャンセルは24時間前まで無料。以降は料金の100%' },
+  ];
+
   return (
-    <div className="min-h-screen bg-[#eef2f7]">
+    <div className="min-h-screen bg-[#f2f7fc]">
       <Header
-        title="ご利用内容確認"
+        title="内容の確認"
         subtitle={locationName ? `${locationName}｜${facility?.name || ''}` : undefined}
         showBack
       />
 
-      <main className="p-4 pb-36">
-        {/* 確認カード */}
-        <div className="panel animate-fade-in-up">
-          <div className="panel-header">
-            <FiCheckCircle className="w-4 h-4" />
-            ご予約内容
-          </div>
-          {/* 施設 */}
-          <div className="p-5 border-b border-gray-100">
-            <div className="flex items-center gap-4">
-              <div className="w-14 h-14 bg-gradient-to-br from-primary-500 to-primary-400 text-white rounded-xl flex items-center justify-center shadow-button">
-                <FacilityIcon name={facility.iconName} className="w-7 h-7" />
-              </div>
-              <div>
-                <p className="text-xs text-primary-400 mb-0.5">{locationName}</p>
-                <p className="text-lg font-bold text-gray-900">{facility.name}</p>
-                <p className="text-sm text-gray-400">{facility.description}</p>
-              </div>
-            </div>
-          </div>
+      <main className="px-4 pt-4 pb-48">
+        <FlowSteps current={4} />
 
-          {/* 詳細 */}
-          <div className="p-5 space-y-3">
-            <div className="flex justify-between items-center">
-              <span className="text-gray-400 text-sm">拠点</span>
-              <span className="font-semibold text-gray-700">{locationName}</span>
+        {/* 予約内容（表示のみ） */}
+        <section className="box overflow-hidden animate-fade-in-up">
+          <div className="flex items-center gap-3 p-4 border-b border-[#e1eaf3]">
+            <img src={FACILITY_ILLUST[facility.id]} alt="" className="w-20 h-20 rounded-2xl bg-white object-contain flex-shrink-0" />
+            <div className="min-w-0">
+              <p className="text-[1.15rem] font-extrabold text-ink leading-snug">{facility.name}</p>
+              <p className="text-[0.86rem] text-ink-mute truncate">{facility.description}</p>
             </div>
-            {multiDateMode && dates.length > 1 ? (
-              <div>
-                <div className="flex justify-between items-center mb-2">
-                  <span className="text-gray-400 text-sm">利用日（{dates.length}日分）</span>
-                  {recurringType && (
-                    <span className="text-xs px-2 py-0.5 bg-indigo-100 text-indigo-700 rounded-full font-semibold">
-                      {recurringType === 'WEEKLY' ? '毎週' : '隔週'}
-                    </span>
-                  )}
-                </div>
-                <div className="space-y-1 ml-2">
-                  {dates.map((d, i) => (
-                    <p key={i} className="text-sm font-semibold text-gray-700">
-                      {format(d, 'yyyy年M月d日(E)', { locale: ja })}
+          </div>
+          <div className="px-4 py-2">
+            <div className="info-row">
+              <span className="info-icon"><FiMapPin className="w-5 h-5" /></span>
+              <span className="font-bold text-ink">{locationName}</span>
+            </div>
+            <div className="info-row !items-start">
+              <span className="info-icon"><FiCalendar className="w-5 h-5" /></span>
+              <div className="pt-1.5">
+                {multiDateMode && dates.length > 1 ? (
+                  <>
+                    <p className="font-bold text-ink">
+                      {dates.length}日分
+                      {recurringType && (
+                        <span className="ml-2 inline-flex items-center gap-1 text-[0.84rem] text-primary-600">
+                          <FiRepeat className="w-4 h-4" />{recurringType === 'WEEKLY' ? '毎週' : '隔週'}
+                        </span>
+                      )}
                     </p>
-                  ))}
-                </div>
+                    <div className="mt-1 grid grid-cols-2 gap-x-3 text-[0.9rem] text-ink-soft">
+                      {dates.map((d, i) => (
+                        <span key={i}>{format(d, 'M/d(E)', { locale: ja })}</span>
+                      ))}
+                    </div>
+                  </>
+                ) : (
+                  <p className="font-bold text-ink">{format(date, 'yyyy年M月d日(E)', { locale: ja })}</p>
+                )}
               </div>
-            ) : (
-              <div className="flex justify-between items-center">
-                <span className="text-gray-400 text-sm">利用日</span>
-                <span className="font-semibold text-gray-700">
-                  {format(date, 'yyyy年M月d日(E)', { locale: ja })}
-                </span>
-              </div>
-            )}
-            <div className="flex justify-between items-center">
-              <span className="text-gray-400 text-sm">利用時間</span>
-              <span className="font-semibold text-gray-700">
-                {startTime} 〜 {calculateEndTime(startTime, duration)}（{duration}時間）
+            </div>
+            <div className="info-row">
+              <span className="info-icon"><FiClock className="w-5 h-5" /></span>
+              <span className="font-bold text-ink">
+                {startTime} 〜 {calculateEndTime(startTime, duration)}
+                <span className="ml-1 text-[0.86rem] text-ink-mute">（{duration}時間）</span>
               </span>
             </div>
           </div>
 
-          {/* 料金内訳 */}
-          <div className="p-5 bg-gradient-to-r from-sky-50 to-primary-50 border-t border-primary-100/50">
-            <div className="space-y-2">
-              <div className="flex justify-between items-center text-sm">
-                <span className="text-gray-500">施設利用料</span>
-                <span className="font-semibold text-gray-700">¥{totalPrice.toLocaleString()}</span>
-              </div>
-              {memberDiscount > 0 && (
-                <div className="flex justify-between items-center text-sm">
-                  <span className="text-emerald-600">{memberTypeName}割引</span>
-                  <span className="font-semibold text-emerald-600">-¥{memberDiscount.toLocaleString()}</span>
-                </div>
-              )}
-              {couponDiscount > 0 && (
-                <div className="flex justify-between items-center text-sm">
-                  <span className="text-emerald-600">クーポン割引</span>
-                  <span className="font-semibold text-emerald-600">-¥{couponDiscount.toLocaleString()}</span>
-                </div>
-              )}
-              <div className="border-t border-primary-200/50 pt-2 flex justify-between items-center">
-                <span className="text-gray-500 font-medium">お支払い金額</span>
-                <span className="text-3xl font-bold bg-gradient-to-r from-primary-600 to-primary-400 bg-clip-text text-transparent">
-                  ¥{finalPrice.toLocaleString()}
-                </span>
-              </div>
+          {/* 料金 */}
+          <div className="px-4 py-3 bg-primary-50/70 space-y-1">
+            <div className="flex justify-between text-[0.95rem]">
+              <span className="text-ink-soft">利用料</span>
+              <span className="font-bold text-ink">¥{totalPrice.toLocaleString()}</span>
             </div>
+            {memberDiscount > 0 && (
+              <div className="flex justify-between text-[0.95rem]">
+                <span className="text-emerald-600 font-bold">{memberTypeName}割引</span>
+                <span className="font-bold text-emerald-600">-¥{memberDiscount.toLocaleString()}</span>
+              </div>
+            )}
+            {couponDiscount > 0 && (
+              <div className="flex justify-between text-[0.95rem]">
+                <span className="text-emerald-600 font-bold">クーポン</span>
+                <span className="font-bold text-emerald-600">-¥{couponDiscount.toLocaleString()}</span>
+              </div>
+            )}
           </div>
-        </div>
+        </section>
 
-        {/* クーポンコード入力 */}
-        <div className="mt-6 panel animate-fade-in-up" style={{ animationDelay: '0.05s' }}>
-          <div className="panel-header">
-            <FiTag className="w-4 h-4" />
-            クーポンコード
-          </div>
-          <div className="panel-body">
+        {/* クーポン */}
+        <section className="mt-6 animate-fade-in-up">
+          <h2 className="sec-title">
+            <span className="sec-num"><FiTag className="w-4 h-4" /></span>
+            クーポン<span className="text-[0.8rem] font-bold text-ink-mute">（任意）</span>
+          </h2>
           {couponCode ? (
-            <div className="flex items-center gap-2 p-3 bg-emerald-50 rounded-xl border border-emerald-200">
-              <FiCheckCircle className="w-5 h-5 text-emerald-500 flex-shrink-0" />
-              <span className="flex-1 font-semibold text-emerald-700">{couponCode}</span>
-              <button
-                onClick={handleRemoveCoupon}
-                className="p-1.5 text-gray-400 hover:text-red-500 transition-colors"
-              >
-                <FiX className="w-4 h-4" />
+            <div className="flex items-center gap-3 px-4 py-2 bg-emerald-50 rounded-2xl">
+              <FiCheckCircle className="w-6 h-6 text-emerald-500 flex-shrink-0" />
+              <span className="flex-1 font-extrabold text-emerald-700 tracking-widest">{couponCode}</span>
+              <button onClick={handleRemoveCoupon} className="tap-round !w-11 !h-11" aria-label="クーポンを外す">
+                <FiX className="w-5 h-5" />
               </button>
             </div>
           ) : (
@@ -287,129 +263,100 @@ export const PaymentPage: React.FC = () => {
                 type="text"
                 value={couponInput}
                 onChange={(e) => setCouponInput(e.target.value)}
-                placeholder="クーポンコードを入力"
-                className="flex-1 px-4 py-3 rounded-xl border-2 border-gray-100 focus:border-primary-300 focus:outline-none text-sm transition-colors"
+                placeholder="コードを入力"
+                className="field flex-1 min-w-0"
               />
-              <button
-                onClick={handleApplyCoupon}
-                disabled={!couponInput.trim() || couponLoading}
-                className="px-5 py-3 bg-gradient-to-r from-primary-500 to-primary-400 text-white rounded-xl font-semibold text-sm disabled:opacity-50 transition-all"
-              >
-                {couponLoading ? '...' : '適用'}
+              <button onClick={handleApplyCoupon} disabled={!couponInput.trim() || couponLoading} className="btn-blue flex-shrink-0 !px-5">
+                {couponLoading ? '...' : '使う'}
               </button>
             </div>
           )}
           {couponMessage && (
-            <p className={`mt-2 text-xs ${couponMessage.type === 'success' ? 'text-emerald-600' : 'text-red-500'}`}>
+            <p className={`mt-2 text-[0.88rem] font-bold ${couponMessage.type === 'success' ? 'text-emerald-600' : 'text-red-500'}`}>
               {couponMessage.text}
             </p>
           )}
-          </div>
-        </div>
+        </section>
 
-        {/* 注意事項 */}
-        <div className="mt-6 rounded-2xl border border-amber-300 shadow-card overflow-hidden animate-fade-in-up" style={{ animationDelay: '0.1s' }}>
-          <div className="px-4 py-3 bg-gradient-to-r from-amber-500 to-orange-400 text-white font-bold text-sm flex items-center gap-2">
-            <span className="text-base">&#x1F4A1;</span>
+        {/* ご利用にあたって（表示のみ） */}
+        <section className="mt-6 animate-fade-in-up">
+          <h2 className="sec-title">
+            <span className="sec-num"><FiAlertTriangle className="w-4 h-4" /></span>
             ご利用にあたって
-          </div>
-          <ul className="p-4 bg-amber-50 text-sm text-amber-800 space-y-2">
-            <li className="flex items-start gap-2">
-              <span className="w-1.5 h-1.5 bg-amber-400 rounded-full mt-1.5 flex-shrink-0"></span>
-              決済完了後、入館用の4桁暗証番号が発行されます
-            </li>
-            <li className="flex items-start gap-2">
-              <span className="w-1.5 h-1.5 bg-amber-400 rounded-full mt-1.5 flex-shrink-0"></span>
-              暗証番号は当日の利用開始10分前から終了時刻まで有効です
-            </li>
-            <li className="flex items-start gap-2">
-              <span className="w-1.5 h-1.5 bg-amber-400 rounded-full mt-1.5 flex-shrink-0"></span>
-              入口の電子ロックに暗証番号を入力してください
-            </li>
-            <li className="flex items-start gap-2">
-              <span className="w-1.5 h-1.5 bg-amber-400 rounded-full mt-1.5 flex-shrink-0"></span>
-              キャンセルは利用開始の24時間前まで無料です。それ以降は料金の100%がかかります
-            </li>
+          </h2>
+          <ul className="box px-4 py-2">
+            {notes.map(({ Icon, text }) => (
+              <li key={text} className="info-row">
+                <span className="flex-shrink-0 w-10 h-10 rounded-xl bg-sun-50 text-sun-600 flex items-center justify-center">
+                  <Icon className="w-5 h-5" />
+                </span>
+                <span className="text-[0.95rem] font-bold text-ink-soft leading-[1.7]">{text}</span>
+              </li>
+            ))}
           </ul>
-        </div>
+        </section>
 
-        {/* 決済方法 */}
-        <div className="mt-6 panel animate-fade-in-up" style={{ animationDelay: '0.2s' }}>
-          <div className="panel-header">
-            <FiCreditCard className="w-4 h-4" />
+        {/* お支払い方法（表示のみ） */}
+        <section className="mt-6 animate-fade-in-up">
+          <h2 className="sec-title">
+            <span className="sec-num"><FiCreditCard className="w-4 h-4" /></span>
             お支払い方法
-          </div>
-          <div className="panel-body">
+          </h2>
           {isInvoicePayment ? (
-            <>
-              <div className="flex items-center gap-3 p-4 bg-gradient-to-r from-emerald-50 to-teal-50 rounded-xl border border-emerald-200">
-                <div className="w-10 h-10 bg-gradient-to-br from-emerald-500 to-emerald-400 rounded-xl flex items-center justify-center shadow-sm">
-                  <span className="text-white font-bold text-xs">{monthlyFree ? '無料' : '請求'}</span>
-                </div>
-                <div className="flex-1">
-                  <p className="font-bold text-gray-900 text-sm">{monthlyFree ? '月額会員の利用（追加のお支払いなし）' : '請求書払い（後日請求）'}</p>
-                  <p className="text-[11px] text-gray-500 mt-0.5">{memberTypeName ? `${memberTypeName} 会員区分` : '定期利用会員'}</p>
-                </div>
-                <FiCheckCircle className="w-5 h-5 text-emerald-500" />
+            <div className="box p-4 flex items-center gap-3">
+              <span className="w-12 h-12 rounded-2xl bg-emerald-50 text-emerald-600 flex items-center justify-center flex-shrink-0">
+                {monthlyFree ? <FiCheckCircle className="w-6 h-6" /> : <FiFileText className="w-6 h-6" />}
+              </span>
+              <div className="flex-1 min-w-0">
+                <p className="font-extrabold text-ink">{monthlyFree ? '月額に含む（追加なし）' : '請求書払い（後日）'}</p>
+                <p className="note">{memberTypeName ? `${memberTypeName} 会員区分` : '定期利用会員'}</p>
               </div>
-              <p className="text-[11px] text-gray-500 mt-3 leading-relaxed">
-                {monthlyFree
-                  ? 'この施設の利用は月額に含まれています。今回のお支払いはありません。'
-                  : 'オンライン決済は発生しません。月次の利用実績に基づき、後日 別途請求書を発行いたします。'}
-              </p>
-            </>
+            </div>
           ) : (
-            <>
-              <p className="text-gray-700 leading-relaxed" style={{ fontSize: '15px' }}>
-                次の画面で、以下のお支払い方法が選択できます。
-              </p>
-              <p className="text-gray-900 font-bold mt-2 leading-relaxed" style={{ fontSize: '15px' }}>
-                クレジットカード、Apple Pay、PayPay
-              </p>
-              <div className="flex items-center gap-1.5 mt-4 text-xs text-gray-400">
-                <FiShield className="w-3.5 h-3.5" />
-                <span>安全な暗号化通信で保護されています</span>
+            <div className="box p-4">
+              <div className="flex items-center gap-3">
+                <img src={ILLUST.pay} alt="" className="w-20 h-20 object-contain flex-shrink-0" />
+                <div className="flex-1 grid grid-cols-1 gap-1.5">
+                  <span className="flex items-center gap-2 font-bold text-ink"><FiCreditCard className="w-5 h-5 text-primary-500" />クレジットカード</span>
+                  <span className="flex items-center gap-2 font-bold text-ink"><FaApple className="w-5 h-5 text-ink" />Apple Pay</span>
+                  <span className="flex items-center gap-2 font-bold text-ink"><span className="w-5 h-5 rounded-md bg-red-500 text-white text-[0.7rem] font-extrabold flex items-center justify-center">P</span>PayPay</span>
+                </div>
               </div>
-            </>
+              <p className="mt-3 flex items-center gap-1.5 note">
+                <FiShield className="w-4 h-4" />
+                次の画面でえらべます
+              </p>
+            </div>
           )}
-          </div>
-        </div>
+        </section>
 
-        {/* キャンセルメッセージ */}
         {cancelled && (
-          <div className="mt-6 p-4 bg-amber-50 rounded-2xl border border-amber-200 animate-fade-in-up">
-            <p className="text-amber-700 text-sm font-medium">
-              決済がキャンセルされました。もう一度お試しください。
-            </p>
+          <div className="mt-6 px-4 py-3 bg-sun-50 rounded-2xl flex items-center gap-3">
+            <FiAlertTriangle className="w-6 h-6 text-sun-600 flex-shrink-0" />
+            <p className="text-sun-700 font-bold text-[0.95rem]">決済がキャンセルされました。もう一度お試しください</p>
           </div>
         )}
 
-        {/* エラー表示 */}
         {error && (
-          <div className="mt-4 p-4 bg-red-50 rounded-2xl border border-red-200">
-            <p className="text-red-700 text-sm">{error}</p>
+          <div className="mt-4 px-4 py-3 bg-red-50 rounded-2xl flex items-center gap-3">
+            <FiAlertTriangle className="w-6 h-6 text-red-500 flex-shrink-0" />
+            <p className="text-red-700 font-bold text-[0.95rem]">{error}</p>
           </div>
         )}
       </main>
 
       {/* 固定フッター */}
-      <div className="fixed bottom-0 left-0 right-0 p-4 bg-white/80 backdrop-blur-lg border-t border-primary-100/30">
-        <div className="flex items-center justify-between mb-3">
-          <span className="text-gray-500 text-sm">{isInvoicePayment ? '今回のお支払い' : 'お支払い金額'}</span>
-          <span className="text-xl font-bold bg-gradient-to-r from-primary-600 to-primary-400 bg-clip-text text-transparent">
-            {isInvoicePayment ? (monthlyFree ? '¥0（月額に含む）' : '請求書払い') : `¥${finalPrice.toLocaleString()}`}
+      <div className="footer-bar">
+        <div className="flex items-baseline justify-between mb-2 px-1">
+          <span className="text-ink-soft font-bold text-[0.9rem]">{isInvoicePayment ? '今回のお支払い' : 'お支払い'}</span>
+          <span className="text-[1.6rem] font-extrabold text-primary-600 leading-none">
+            {isInvoicePayment ? (monthlyFree ? '¥0' : '請求書払い') : `¥${finalPrice.toLocaleString()}`}
           </span>
         </div>
-        <Button
-          fullWidth
-          loading={isLoading}
-          onClick={handlePayment}
-        >
-          {isInvoicePayment ? '予約を確定する' : 'お支払いへ進む'}
+        <Button fullWidth loading={isLoading} onClick={handlePayment}>
+          {isInvoicePayment ? '予約を確定' : '支払いへ'}
+          {!isLoading && <FiArrowRight className="w-5 h-5" />}
         </Button>
-        <p className="text-xs text-gray-400 text-center mt-2">
-          {isInvoicePayment ? '確定後、暗証番号が発行されます' : 'お支払い完了後、暗証番号が発行されます'}
-        </p>
       </div>
     </div>
   );

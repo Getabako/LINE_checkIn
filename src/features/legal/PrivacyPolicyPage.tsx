@@ -3,11 +3,11 @@ import { Header } from '../../components/common/Header';
 
 export const PrivacyPolicyPage: React.FC = () => {
   return (
-    <div className="min-h-screen bg-gradient-to-b from-sky-50 via-white to-white">
+    <div className="min-h-screen bg-[#f2f7fc]">
       <Header title="プライバシーポリシー" showBack={window.history.length > 1} />
 
       <main className="p-4 pb-12">
-        <div className="bg-white rounded-2xl shadow-card border border-gray-100/50 p-5 space-y-5 text-sm text-gray-700 leading-relaxed">
+        <div className="bg-white rounded-3xl border border-[#e1eaf3] p-5 space-y-5 text-[0.95rem] text-gray-700 leading-[1.9]">
           <p>
             株式会社Local Power（以下，「当社」といいます。）は、本ウェブサイト上で提供するサービス（以下，「本サービス」といいます。）における、ユーザーの個人情報の取扱いについて、以下のとおりプライバシーポリシー（以下，「本ポリシー」といいます。）を定めます。
           </p>
