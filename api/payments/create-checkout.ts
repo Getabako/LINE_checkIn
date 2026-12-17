@@ -475,6 +475,8 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
           quantity: 1,
         },
       ],
+      // 決済画面の期限（Stripe の最短 30 分）。期限が過ぎると Stripe から通知が来て、押さえていた枠を空ける（stripe-webhook）
+      expires_at: Math.floor(Date.now() / 1000) + 31 * 60,
       success_url: `${baseUrl}/api/payments/stripe-callback?session_id={CHECKOUT_SESSION_ID}&checkin_id=${primaryCheckinId}`,
       cancel_url: `${baseUrl}/payment?cancelled=true`,
       metadata: {
