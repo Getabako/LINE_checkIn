@@ -451,25 +451,6 @@ export const CalendarTab: React.FC = () => {
     }
   };
 
-  // 全額返金: 予約はキャンセルになり、枠と暗証番号が空く。経理用CSVでは「全額返金」の行に出る
-  const handleRefund = async (c: CheckinItem) => {
-    const online = typeof c.paymentId === 'string' && c.paymentId.startsWith('cs_');
-    const message = online
-      ? `この予約の料金 ¥${(c.totalPrice || 0).toLocaleString()} を全額返金し、予約をキャンセルにします。\n返金はカード会社・PayPay へすぐに送られ、取り消せません。よろしいですか？`
-      : `この予約は旧システムで決済された予約です。返金は旧システム側で行ってください。\nここでは「全額返金した」と記録し、予約をキャンセルにします（¥${(c.totalPrice || 0).toLocaleString()}）。よろしいですか？`;
-    if (!window.confirm(message)) return;
-    setDeletingId(c.id);
-    try {
-      await adminApi.refundCheckin(c.id);
-      setCheckins((prev) => prev.filter((x) => x.id !== c.id));
-      alert(online ? '全額返金しました' : '全額返金として記録しました');
-    } catch (e) {
-      alert(e instanceof Error ? e.message : '返金に失敗しました');
-    } finally {
-      setDeletingId(null);
-    }
-  };
-
   /** 日付ごとのアイテム集約 */
   const itemsByDate = React.useMemo(() => {
     const map = new Map<string, { checkins: CheckinItem[]; events: Event[] }>();
@@ -668,16 +649,6 @@ export const CalendarTab: React.FC = () => {
                           {c.remoteLockFailed && <span className="ml-2 rounded bg-red-100 px-1.5 py-0.5 text-xs font-bold text-red-700">鍵登録失敗・要手動</span>}
                         </div>
                       </div>
-                      {c.status === 'PAID' && !c.isInvoicePayment && (c.totalPrice || 0) > 0 && (
-                        <button
-                          onClick={() => handleRefund(c)}
-                          disabled={deletingId === c.id}
-                          className="px-2 py-1 text-xs font-semibold text-amber-700 bg-white border border-amber-300 rounded-lg hover:bg-amber-50 disabled:opacity-40"
-                          title="全額返金"
-                        >
-                          全額返金
-                        </button>
-                      )}
                       <button
                         onClick={() => handleDelete(c.id)}
                         disabled={deletingId === c.id}
