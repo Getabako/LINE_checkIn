@@ -72,13 +72,26 @@ const CreateCheckinModal: React.FC<CreateCheckinModalProps> = ({ defaultDate, on
     return `${year}-03-31`;
   }, [defaultDate]);
   const [repeatUntil, setRepeatUntil] = React.useState(fiscalYearEnd);
+  // 開始日の曜日のほかに、同じ時刻で登録する曜日（例: 火曜開始で木曜も → [4]）
+  const [extraWeekdays, setExtraWeekdays] = React.useState<number[]>([]);
+  const baseWeekday = React.useMemo(() => new Date(`${date}T00:00:00`).getDay(), [date]);
+  React.useEffect(() => {
+    setExtraWeekdays((w) => w.filter((x) => x !== baseWeekday));
+  }, [baseWeekday]);
 
-  // 繰り返し回数のプレビュー
-  const repeatCount = React.useMemo(() => {
+  /** 開始日より後で、最初にその曜日になる日（YYYY-MM-DD） */
+  const firstDateOfWeekday = (weekday: number): string => {
+    const d = new Date(`${date}T00:00:00`);
+    const diff = (weekday - d.getDay() + 7) % 7 || 7;
+    d.setDate(d.getDate() + diff);
+    return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+  };
+  const countFrom = (start: string): number => {
     if (repeatMode === 'NONE') return 1;
     const step = repeatMode === 'BIWEEKLY' ? 14 : 7;
     const until = new Date(`${repeatUntil}T00:00:00`);
-    const cursor = new Date(`${date}T00:00:00`);
+    const cursor = new Date(`${start}T00:00:00`);
+    if (cursor > until) return 0;
     let count = 1;
     while (count < 60) {
       cursor.setDate(cursor.getDate() + step);
@@ -86,7 +99,14 @@ const CreateCheckinModal: React.FC<CreateCheckinModalProps> = ({ defaultDate, on
       count++;
     }
     return count;
-  }, [repeatMode, repeatUntil, date]);
+  };
+
+  // 繰り返し回数のプレビュー
+  const repeatCount = React.useMemo(() => {
+    if (repeatMode === 'NONE') return 1;
+    return countFrom(date) + extraWeekdays.reduce((n, w) => n + countFrom(firstDateOfWeekday(w)), 0);
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [repeatMode, repeatUntil, date, extraWeekdays]);
 
   // ユーザー検索（300msデバウンス）。選択済みのときは検索しない
   React.useEffect(() => {
@@ -146,6 +166,24 @@ const CreateCheckinModal: React.FC<CreateCheckinModalProps> = ({ defaultDate, on
         isInvoicePayment: isInvoice,
         ...(repeatMode !== 'NONE' ? { repeatEvery: repeatMode, repeatUntil } : {}),
       });
+      // 曜日を複数えらんだときは、曜日ごとに同じ条件で続けて登録する（料金はその曜日で計算）
+      if (repeatMode !== 'NONE') {
+        for (const w of extraWeekdays) {
+          const start = firstDateOfWeekday(w);
+          if (countFrom(start) === 0) continue;
+          let price = totalPrice;
+          try { price = calculatePrice(location, facilityType, new Date(start), startTime, duration).totalPrice; } catch { /* 基本の料金のまま */ }
+          const r = await adminApi.createCheckin({
+            location, facilityType, date: start, startTime, duration, totalPrice: price,
+            userId: selectedUser?.id, displayName: selectedUser?.displayName,
+            isInvoicePayment: isInvoice, repeatEvery: repeatMode, repeatUntil,
+          });
+          result.createdCount = (result.createdCount || 0) + (r.createdCount || 0);
+          result.skippedDates = [...(result.skippedDates || []), ...(r.skippedDates || [])];
+          result.lockFailed = (result.lockFailed || 0) + (r.lockFailed || 0);
+          result.pendingLocks = result.pendingLocks || r.pendingLocks;
+        }
+      }
       // 日程が多いと鍵（スマートロック）の登録が1回で終わらないので、残りを続けて登録する
       let lockFailed = result.lockFailed || 0;
       if (result.pendingLocks) {
@@ -339,8 +377,30 @@ const CreateCheckinModal: React.FC<CreateCheckinModalProps> = ({ defaultDate, on
                   onChange={(e) => setRepeatUntil(e.target.value)}
                   className="w-full px-3 py-2 rounded-lg border-2 border-gray-200 text-sm focus:border-primary-300 focus:outline-none"
                 />
+                <label className="text-xs text-gray-500 block pt-1">ほかの曜日も同じ時刻で登録（開始日の曜日は自動で入ります）</label>
+                <div className="grid grid-cols-7 gap-1">
+                  {['日', '月', '火', '水', '木', '金', '土'].map((label, w) => {
+                    const isBase = w === baseWeekday;
+                    const on = isBase || extraWeekdays.includes(w);
+                    return (
+                      <button
+                        key={w}
+                        type="button"
+                        disabled={isBase}
+                        onClick={() => setExtraWeekdays((cur) => (cur.includes(w) ? cur.filter((x) => x !== w) : [...cur, w].sort()))}
+                        className={clsx(
+                          'min-h-[44px] rounded-lg text-sm font-bold border-2',
+                          on ? 'bg-primary-500 border-primary-500 text-white' : 'bg-white border-gray-200 text-gray-600',
+                          isBase && 'opacity-80',
+                        )}
+                      >
+                        {label}
+                      </button>
+                    );
+                  })}
+                </div>
                 <p className="text-[11px] text-primary-700 font-semibold">
-                  合計 {repeatCount} 回の予約を一括登録します（PINコードは全日程共通・上限60回）
+                  合計 {repeatCount} 回の予約を一括登録します（1つの曜日につき上限60回）
                 </p>
                 <p className="text-[10px] text-gray-400">
                   既に予約が入っている日は自動でスキップされます。年度一括は4/1〜翌3/31、年度途中は開始日〜3/31で登録してください。
