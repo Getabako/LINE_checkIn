@@ -742,9 +742,10 @@ export const adminApi = {
   regenerateSalesExportUrl: () => api.post<{ url: string }>('/admin?action=salesExportUrl', {}),
 
   // ユーザー会員区分の付与
-  getUsers: (search?: string) => {
+  getUsers: (search?: string, opts?: { all?: boolean }) => {
     const qs = new URLSearchParams({ action: 'users' });
     if (search) qs.set('search', search);
+    if (opts?.all) qs.set('all', '1');
     return api.get<AdminUser[]>(`/admin?${qs.toString()}`);
   },
   // ユーザー情報の編集

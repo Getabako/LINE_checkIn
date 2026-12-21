@@ -207,6 +207,32 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
         }
       }
       await batch.commit();
+      // 運営へ知らせる（会員区分の付け替えや、定期団体なら今後の予約・鍵の整理のため）
+      try {
+        const { notifyAdminText } = await import('../server-lib/notify.js');
+        const names = snap.docs.map((d) => (d.data() as { memberTypeName?: string }).memberTypeName || '').filter(Boolean).join('・');
+        const today = new Date(Date.now() + 9 * 3600 * 1000).toISOString().slice(0, 10);
+        const userDocs = await db.collection(COLLECTIONS.USERS).where('lineUserId', '==', profile.userId).get();
+        const futureDocs = [];
+        for (const u of userDocs.docs) {
+          const cs = await db.collection(COLLECTIONS.CHECKINS).where('userId', '==', u.id).get();
+          futureDocs.push(...cs.docs);
+        }
+        const upcoming = futureDocs.filter((d) => {
+          const c = d.data() as { date?: string; status?: string };
+          return (c.date || '') >= today && (c.status === 'PAID' || c.status === 'PENDING');
+        }).length;
+        await notifyAdminText(
+          '【お知らせ】アプリから会員区分の退会がありました。\n\n' +
+          `お名前：${profile.displayName || '-'}\n` +
+          `会員区分：${names || '-'}\n` +
+          (scheduled ? `月額の終了日：${scheduled}\n` : '') +
+          `今日以降の予約：${upcoming}件\n\n` +
+          (upcoming > 0 ? '今後の予約が不要なら、管理画面のカレンダーで削除してください（鍵も一緒に消えます）。' : '')
+        );
+      } catch (e) {
+        console.error('withdraw notify error:', e);
+      }
       return res.status(200).json({ message: 'Withdrawn', withdrawn: snap.size, endsOn: scheduled });
     }
 
@@ -984,7 +1010,7 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
     // ============ ユーザー検索（会員付与用） ============
     if (action === 'users' && req.method === 'GET') {
       const search = ((req.query.search as string) || '').trim();
-      const snapshot = await db.collection(COLLECTIONS.USERS).limit(1000).get();
+      const snapshot = await db.collection(COLLECTIONS.USERS).limit(req.query.all === '1' ? 5000 : 1000).get();
       let users = snapshot.docs
         .map((doc) => ({ id: doc.id, ...doc.data() } as { id: string; lineUserId: string; displayName: string; name?: string; kana?: string; customerNumber?: string; deletedAt?: string }))
         .filter((u) => !u.deletedAt); // 退会済みは一覧に出さない
@@ -1015,6 +1041,12 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
           if (!prev || lastSeen(u) > lastSeen(prev)) byLine.set(u.lineUserId, u);
         }
         users = Array.from(byLine.values()).sort((a, b) => lastSeen(b).localeCompare(lastSeen(a)));
+      }
+      // 会員情報の編集画面は全件（会員区分で絞り込むため）。名前（ふりがな）順に並べる
+      if (req.query.all === '1') {
+        const key = (u: (typeof users)[number]) => (u.kana || u.name || u.displayName || '').toString();
+        users = users.sort((a, b) => key(a).localeCompare(key(b), 'ja'));
+        return res.status(200).json(users);
       }
       users = users.slice(0, 200);
       return res.status(200).json(users);

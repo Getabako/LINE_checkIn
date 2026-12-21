@@ -229,3 +229,14 @@ export async function notifyAdminRemoteLockFailure(params: {
     console.error('notifyAdminRemoteLockFailure error:', e);
   }
 }
+
+// 管理者（ADMIN_LINE_USER_IDS と管理画面で追加した管理者）へ、短いお知らせを LINE で送る。失敗しても呼び出し元は止めない
+export async function notifyAdminText(text: string): Promise<void> {
+  try {
+    const ids = await getAllAdminUserIds();
+    if (!isLineConfigured() || ids.length === 0) return;
+    await Promise.all(ids.map((id) => sendTextMessage(id, text).catch((e) => console.error('admin notify failed:', e))));
+  } catch (e) {
+    console.error('notifyAdminText error:', e);
+  }
+}

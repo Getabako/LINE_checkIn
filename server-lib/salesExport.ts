@@ -57,8 +57,8 @@ function csvEscape(v: string | number): string {
   return /[",\n\r]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s;
 }
 
-/** 期間指定の上限（日数）。RPA の設定ミスで全期間を引かないように */
-export const SALES_CSV_MAX_DAYS = 366;
+/** 期間指定の上限（日数）。2026-12 先方要望で 366 日の制限をなくした（データ件数が少ないため）。桁違いの指定だけ止める */
+export const SALES_CSV_MAX_DAYS = 3660;
 
 /** 予約者名（会員の氏名。無ければ LINE の表示名） */
 async function loadUserNames(userIds: string[]): Promise<Map<string, string>> {

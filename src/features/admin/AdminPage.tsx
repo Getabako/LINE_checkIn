@@ -775,7 +775,7 @@ const SalesExportUrlCard: React.FC = () => {
         </p>
         <p className="text-gray-600 leading-relaxed" style={{ fontSize: '14px' }}>
           末尾に <code className="bg-gray-100 px-1 rounded">&amp;date=2026-12-01</code> を付けると日付を指定できます。
-          期間でまとめて取るときは <code className="bg-gray-100 px-1 rounded">&amp;from=2026-12-01&amp;to=2026-12-31</code> を付けます（両端の日を含む・最長366日）。
+          期間でまとめて取るときは <code className="bg-gray-100 px-1 rounded">&amp;from=2026-12-01&amp;to=2026-12-31</code> を付けます（両端の日を含む。期間の上限はありません）。
           カード決済の入金・返金を、お金が動いた日ごとに見たいときは <code className="bg-gray-100 px-1 rounded">&amp;basis=payment</code> を付けます。
         </p>
         {!open ? (
@@ -1763,6 +1763,8 @@ const MembersTab: React.FC = () => {
   const [search, setSearch] = React.useState('');
   // 会員情報の編集
   const [editSearch, setEditSearch] = React.useState('');
+  // 会員一覧の絞り込み（'' = すべて / 'NONE' = 区分なし / それ以外は会員区分の id）
+  const [editTypeFilter, setEditTypeFilter] = React.useState('');
   const [editUsers, setEditUsers] = React.useState<AdminUser[]>([]);
   const [editTarget, setEditTarget] = React.useState<AdminUser | null>(null);
   const [linkFor, setLinkFor] = React.useState<AdminUser | null>(null);
@@ -1784,6 +1786,8 @@ const MembersTab: React.FC = () => {
     sortOrder: 0,
   };
   const [typeForm, setTypeForm] = React.useState(emptyTypeForm);
+  // 編集中の会員区分（null = 新しく追加）
+  const [editingTypeId, setEditingTypeId] = React.useState<string | null>(null);
   const [assignForm, setAssignForm] = React.useState({
     userId: '',
     lineUserId: '',
@@ -1925,7 +1929,7 @@ const MembersTab: React.FC = () => {
   // 会員情報編集: 検索
   const handleEditSearch = async (q?: string) => {
     try {
-      const list = await adminApi.getUsers(q !== undefined ? q : editSearch);
+      const list = await adminApi.getUsers(q !== undefined ? q : editSearch, { all: true });
       setEditUsers(list);
     } catch (e) {
       console.error(e);
@@ -2063,10 +2067,39 @@ const MembersTab: React.FC = () => {
   };
 
   const handleCreateType = async () => {
-    await adminApi.createMemberType(typeForm);
+    try {
+      if (editingTypeId) {
+        await adminApi.updateMemberType(editingTypeId, typeForm);
+      } else {
+        await adminApi.createMemberType(typeForm);
+      }
+    } catch (e) {
+      alert(e instanceof Error ? e.message : '保存に失敗しました');
+      return;
+    }
     setShowTypeForm(false);
+    setEditingTypeId(null);
     setTypeForm(emptyTypeForm);
     load();
+  };
+
+  // 会員区分の編集（名称・割引・月額・並び順）。区分の id は変えないので、付けている会員はそのまま
+  const handleEditType = (m: MemberType) => {
+    setTypeForm({
+      code: m.code || '',
+      name: m.name || '',
+      description: m.description || '',
+      gymDiscountType: (m.gymDiscountType || m.discountType || 'NONE') as DiscountType,
+      gymDiscountValue: Number(m.gymDiscountValue ?? m.discountValue ?? 0),
+      trainingDiscountType: (m.trainingDiscountType || m.discountType || 'NONE') as DiscountType,
+      trainingDiscountValue: Number(m.trainingDiscountValue ?? m.discountValue ?? 0),
+      monthlyFee: Number(m.monthlyFee || 0),
+      monthlyCoversTraining: !!m.monthlyCoversTraining,
+      sortOrder: Number(m.sortOrder || 0),
+    });
+    setEditingTypeId(m.id);
+    setShowTypeForm(true);
+    setTimeout(() => document.getElementById('member-type-form')?.scrollIntoView({ behavior: 'smooth', block: 'center' }), 50);
   };
 
   const handleDeleteType = async (id: string) => {
@@ -2185,9 +2218,37 @@ const MembersTab: React.FC = () => {
             <FiSearch className="w-4 h-4" />
           </button>
         </div>
+        {/* 会員区分で絞り込み（押すとその区分の会員だけ出る） */}
         {editUsers.length > 0 && (
-          <div className="mt-3 max-h-72 overflow-y-auto border rounded-lg divide-y">
-            {editUsers.map((u) => {
+          <div className="mt-3 flex flex-wrap gap-2">
+            {[{ id: '', name: 'すべて' }, ...memberTypes.filter((t) => t.isActive !== false).map((t) => ({ id: t.id, name: t.name })), { id: 'NONE', name: '区分なし' }].map((t) => {
+              const count = t.id === ''
+                ? editUsers.length
+                : editUsers.filter((u) => {
+                    const cur = findCurrentMembership(u);
+                    return t.id === 'NONE' ? !cur : cur?.memberTypeId === t.id;
+                  }).length;
+              if (t.id !== '' && count === 0) return null;
+              const on = editTypeFilter === t.id;
+              return (
+                <button
+                  key={t.id || 'all'}
+                  onClick={() => setEditTypeFilter(t.id)}
+                  className={`px-3 py-1.5 rounded-full text-xs font-semibold border-2 ${on ? 'bg-primary-500 border-primary-500 text-white' : 'bg-white border-primary-200 text-primary-700'}`}
+                >
+                  {t.name}（{count}）
+                </button>
+              );
+            })}
+          </div>
+        )}
+        {editUsers.length > 0 && (
+          <div className="mt-3 max-h-96 overflow-y-auto border rounded-lg divide-y">
+            {editUsers.filter((u) => {
+              if (!editTypeFilter) return true;
+              const cur = findCurrentMembership(u);
+              return editTypeFilter === 'NONE' ? !cur : cur?.memberTypeId === editTypeFilter;
+            }).map((u) => {
               const current = findCurrentMembership(u);
               return (
                 <div key={u.id} className="px-3 py-2 flex items-center justify-between gap-2">
@@ -2295,7 +2356,7 @@ const MembersTab: React.FC = () => {
               </button>
             )}
             <button
-              onClick={() => setShowTypeForm(!showTypeForm)}
+              onClick={() => { setShowTypeForm(!showTypeForm); setEditingTypeId(null); setTypeForm(emptyTypeForm); }}
               className="text-xs text-primary-700 font-semibold flex items-center gap-1"
             >
               <FiPlus className="w-3 h-3" /> {showTypeForm ? '閉じる' : '追加'}
@@ -2304,7 +2365,10 @@ const MembersTab: React.FC = () => {
         </div>
 
         {showTypeForm && (
-          <div className="bg-white p-4 rounded-2xl shadow-card border border-gray-100 space-y-2 mb-3">
+          <div id="member-type-form" className="bg-white p-4 rounded-2xl shadow-card border border-gray-100 space-y-2 mb-3">
+            {editingTypeId && (
+              <p className="text-sm font-bold text-primary-700">「{typeForm.name}」を編集中（この区分の会員はそのまま。新しい料金は次の予約から）</p>
+            )}
             <div className="grid grid-cols-2 gap-2">
               <input placeholder="コード（例: S-01）" value={typeForm.code} onChange={(e) => setTypeForm({ ...typeForm, code: e.target.value })} className="px-3 py-2 border rounded-lg text-sm" />
               <input placeholder="表示名" value={typeForm.name} onChange={(e) => setTypeForm({ ...typeForm, name: e.target.value })} className="px-3 py-2 border rounded-lg text-sm" />
@@ -2364,7 +2428,7 @@ const MembersTab: React.FC = () => {
                 <input type="number" value={typeForm.sortOrder} onChange={(e) => setTypeForm({ ...typeForm, sortOrder: Number(e.target.value) })} className="w-full px-3 py-2 border rounded-lg text-sm" />
               </div>
             </div>
-            <Button fullWidth onClick={handleCreateType} disabled={!typeForm.code || !typeForm.name}>作成</Button>
+            <Button fullWidth onClick={handleCreateType} disabled={!typeForm.code || !typeForm.name}>{editingTypeId ? '保存' : '作成'}</Button>
           </div>
         )}
 
@@ -2399,6 +2463,9 @@ const MembersTab: React.FC = () => {
                 ) : null}
               </div>
               <div className="flex items-center gap-1">
+                <button onClick={() => handleEditType(m)} className="text-xs text-primary-700 font-semibold px-2 min-h-[44px]">
+                  編集
+                </button>
                 <button onClick={() => handleToggleType(m)} className="text-xs text-primary-500 px-2">
                   {m.isActive ? '無効化' : '有効化'}
                 </button>
