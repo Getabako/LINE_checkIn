@@ -484,6 +484,19 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
         checkinIds: checkinIds.join(','),
         groupId: groupId || '',
       },
+      // Stripe の「支払い」一覧と入金の明細レポートにも予約番号を出す（経理の突き合わせ用）。
+      // セッションの metadata は支払い（PaymentIntent）には引き継がれないため、ここでも渡す
+      payment_intent_data: {
+        description: `${productName} ${productDesc}`.slice(0, 500),
+        metadata: {
+          kind: 'checkin',
+          checkinId: primaryCheckinId,
+          checkinIds: checkinIds.join(',').slice(0, 500),
+          groupId: groupId || '',
+          location: String(location || ''),
+          useDate: allDates[0] || '',
+        },
+      },
     });
 
     // 全checkinにpaymentIdを設定

@@ -330,6 +330,11 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
             success_url: `${base}/api/payments/stripe-callback?kind=event&session_id={CHECKOUT_SESSION_ID}&parent_id=${parentId}`,
             cancel_url: `${base}/events/${parentId}?payment=cancelled`,
             metadata: { kind: 'event', registrationId: regRef.id, eventId: parentId, userId, lineUserId: profile.userId },
+            // Stripe の「支払い」一覧と入金の明細レポートにも申込み番号を出す（経理の突き合わせ用）
+            payment_intent_data: {
+              description: `イベント参加費 ${parent.title || ''} ${parent.date || ''}`.trim().slice(0, 500),
+              metadata: { kind: 'event', registrationId: regRef.id, eventId: parentId, userId },
+            },
           });
           await regRef.update({ paymentId: session.id });
           return res.status(200).json({ id: regRef.id, ...regData, checkoutUrl: session.url });
