@@ -9,6 +9,7 @@
 import fs from 'node:fs';
 import * as holidayJpModule from '@holiday-jp/holiday_jp';
 import { buildGeneralDetail, buildRecurringDetail, buildPaymentDetail, buildMonthlySummary, buildPrepaidList } from '../src/features/admin/keiriCsv';
+import { buildKintoneCsv, encodeShiftJis } from '../src/features/admin/kintoneCsv';
 const holidayJp: any = (holidayJpModule as any).default ?? holidayJpModule;
 const DIR = process.argv[2];
 const MONTH = process.argv[3] || '2026-11';
@@ -141,3 +142,8 @@ for (const [loc, name] of [['YABASE', 'やばせ'], ['ASP', 'ASP']] as const) {
 files['決済済み未利用'] = buildPrepaidList(checkins, first).rows;
 fs.writeFileSync(`${DIR}/app.json`, JSON.stringify({ month: MONTH, files }, null, 1));
 for (const r of files['月次サマリー'].slice(0, 12)) console.log(r.slice(0, 5).join(' | '));
+// kintone 取込用 CSV
+const kintone = buildKintoneCsv(checkins, otherSales, first);
+fs.writeFileSync(`${DIR}/${kintone.filename}`, encodeShiftJis(kintone.rows.map((r) => r.join(',')).join('\r\n') + '\r\n'));
+for (const o of kintone.orders) console.log(o.location, o.code, o.name, o.amount);
+console.log('確認が要る点:', kintone.warnings);

@@ -36,9 +36,9 @@ const salesAmount = (c: KeiriCheckin): number =>
 export const isFullRefund = (c: KeiriCheckin): boolean =>
   c.status === 'CANCELLED' && !isCancelFee(c) && !!c.refundByAdmin && (c.refundAmount ?? 0) > 0;
 // 明細で時間数・金額を出す予約: 予約完了、キャンセル料をいただいたキャンセル（利用したものと同じに出す）、全額返金
-const inDetail = (c: KeiriCheckin): boolean => c.status === 'PAID' || isCancelFee(c) || isFullRefund(c);
+export const inDetail = (c: KeiriCheckin): boolean => c.status === 'PAID' || isCancelFee(c) || isFullRefund(c);
 // 明細に出す金額（税込）
-const detailAmount = (c: KeiriCheckin): number => (isFullRefund(c) ? c.totalPrice || 0 : salesAmount(c));
+export const detailAmount = (c: KeiriCheckin): number => (isFullRefund(c) ? c.totalPrice || 0 : salesAmount(c));
 const CANCEL_FEE_NOTE = 'キャンセル料';
 // 月額会員（マンスリーサブスク会員）の区分か。月額に含まれる 0 円の利用は備考を「サブスク利用」にする
 const isMonthlyMember = (memberTypeName?: string | null): boolean =>
@@ -50,7 +50,7 @@ const WEEKDAY_LABELS = ['日', '月', '火', '水', '木', '金', '土'];
 const DAY_NIGHT_BOUNDARY = 17;
 
 // 税込 → 税抜（消費税10%）
-const toExcl = (taxIncluded: number): number => Math.round((taxIncluded || 0) / 1.1);
+export const toExcl = (taxIncluded: number): number => Math.round((taxIncluded || 0) / 1.1);
 
 // 定期（年間契約／S-01等）の会員区分かどうか
 const RECURRING_PATTERNS = ['S-01', 'S01', 'TR-00', 'TR00', 'TR-01', 'TR01', '定期'];
@@ -92,9 +92,9 @@ export const isInvoice = (c: KeiriCheckin): boolean => !!c.isInvoicePayment || c
 // 定期団体でも事前に決済した予約は、集計表と同じく一般明細に入れる
 export const isRecurringRow = (c: KeiriCheckin): boolean => isRecurringMember(c.memberTypeName) && isInvoice(c);
 // 明細の名前: 氏名（担当者名）。無ければ表示名
-const personName = (c: KeiriCheckin): string => c.userName || c.displayName || '';
+export const personName = (c: KeiriCheckin): string => c.userName || c.displayName || '';
 // 予約番号: LaBOLA から取り込んだ予約はその番号、アプリの予約は予約ID
-const reservationNo = (c: KeiriCheckin): string => c.laboraReservationNo || c.id;
+export const reservationNo = (c: KeiriCheckin): string => c.laboraReservationNo || c.id;
 // 集計表での拠点の呼び名
 const LOC_LABEL: Record<string, string> = { ASP: 'みんなの体育館ASP', YABASE: 'みんなの体育館やばせ' };
 
@@ -114,7 +114,7 @@ const statusLabel = (c: KeiriCheckin): string => {
 };
 
 // 利用時間を 平昼/平夜/土/日/祝 に時間単位で振り分け（祝日は曜日より優先）
-interface HourBuckets {
+export interface HourBuckets {
   weekdayDay: number; // 平昼
   weekdayNight: number; // 平夜
   sat: number; // 土
@@ -122,7 +122,7 @@ interface HourBuckets {
   holiday: number; // 祝
   total: number; // 合計
 }
-const splitHours = (dateStr: string, startTime: string, duration: number): HourBuckets => {
+export const splitHours = (dateStr: string, startTime: string, duration: number): HourBuckets => {
   const b: HourBuckets = { weekdayDay: 0, weekdayNight: 0, sat: 0, sun: 0, holiday: 0, total: 0 };
   if (!startTime || !duration) return b;
   const d = new Date(`${dateStr}T00:00:00+09:00`);
@@ -394,9 +394,9 @@ const detailTail = (c: KeiriCheckin): Row => [
   c.memberTypeName || '一般',
 ];
 // 請求書払いの請求先: 会員情報の「請求先」、無ければ表示名・氏名
-const billingLabel = (c: KeiriCheckin): string => c.billingName || c.displayName || c.userName || '（請求先なし）';
+export const billingLabel = (c: KeiriCheckin): string => c.billingName || c.displayName || c.userName || '（請求先なし）';
 // 登録料／更新料の種別
-const FEE_CATEGORIES = ['REGISTRATION_FEE', 'RENEWAL_FEE', 'MONTHLY_FEE'];
+export const FEE_CATEGORIES = ['REGISTRATION_FEE', 'RENEWAL_FEE', 'MONTHLY_FEE'];
 // 登録料／更新料の名前: 決済から自動で入った行のメモは「会員区分／氏名」
 const feePerson = (o: KeiriOtherSale): string => {
   const parts = (o.memo || '').split('／').map((v) => v.trim()).filter(Boolean);
@@ -556,7 +556,7 @@ const jstDate = (iso: string | undefined): string => {
   if (Number.isNaN(d.getTime())) return String(iso).slice(0, 10);
   return new Date(d.getTime() + 9 * 60 * 60 * 1000).toISOString().slice(0, 10);
 };
-const monthRange = (from: string): { first: string; last: string } => {
+export const monthRange = (from: string): { first: string; last: string } => {
   const [y, m] = from.split('-').map(Number);
   const lastDay = new Date(Date.UTC(y, m, 0)).getUTCDate();
   const ym = `${y}-${String(m).padStart(2, '0')}`;

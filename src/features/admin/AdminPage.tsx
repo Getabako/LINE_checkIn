@@ -10,20 +10,24 @@ import { Loading } from '../../components/common/Loading';
 import { adminApi, Event, SalesData, OtherSale, Announcement, AnnouncementPriority, MemberType, UserMembership, DiscountType, Coupon, LocationId, NotificationTemplates, FacilityProfiles, PriceTable, AdminUser, AdminMember, StaffAccess, StaffAccessKind, StaffDoor, Weekday } from '../../lib/api';
 import { isHoliday as isJpHoliday } from '@holiday-jp/holiday_jp';
 import { getLocationName, getFacilityName, LOCATIONS, LOCATION_FACILITIES } from '../../lib/locations';
+import { buildKintoneCsv, encodeShiftJis } from './kintoneCsv';
 import { buildGeneralDetail, buildRecurringDetail, buildMonthlySummary, buildPaymentDetail, buildPrepaidList, OTHER_SALE_CATEGORIES, OTHER_SALE_PAY_METHODS, KeiriCheckin } from './keiriCsv';
 import { CalendarTab } from './CalendarTab';
 import { LaboraReservationImport, LinkLineAccountModal } from './LaboraReservationImport';
 import clsx from 'clsx';
 
 // CSVダウンロードヘルパー
-const downloadCsv = (filename: string, rows: (string | number)[][]) => {
+const downloadCsv = (filename: string, rows: (string | number)[][], encoding: 'utf8' | 'sjis' = 'utf8') => {
   const escape = (v: string | number) => {
     const s = String(v ?? '');
     return /[",\n\r]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s;
   };
   const csv = rows.map((r) => r.map(escape).join(',')).join('\r\n');
   // Excel互換のためBOM付き
-  const blob = new Blob(['\uFEFF' + csv], { type: 'text/csv;charset=utf-8;' });
+  const blob =
+    encoding === 'sjis'
+      ? new Blob([encodeShiftJis(csv + '\r\n')], { type: 'text/csv;charset=shift_jis;' })
+      : new Blob(['\uFEFF' + csv], { type: 'text/csv;charset=utf-8;' });
   const url = URL.createObjectURL(blob);
   const a = document.createElement('a');
   a.href = url;
@@ -352,6 +356,29 @@ const SalesTab: React.FC = () => {
     }
   };
 
+  // kintone の受注に取り込む CSV（Shift-JIS）。確認が要る点は画面に残す
+  const [kintoneWarnings, setKintoneWarnings] = React.useState<string[]>([]);
+  React.useEffect(() => setKintoneWarnings([]), [from]);
+  const handleKintoneCsv = async () => {
+    setKeiriBusy('kintone_');
+    setKintoneWarnings([]);
+    try {
+      const { checkins, otherSales, first } = await loadKeiriData();
+      const file = buildKintoneCsv(checkins, otherSales, first);
+      setKintoneWarnings(file.warnings);
+      if (file.rows.length <= 1) {
+        alert('この月に取り込む受注はありません');
+        return;
+      }
+      downloadCsv(file.filename, file.rows, 'sjis');
+    } catch (e) {
+      console.error(e);
+      alert('kintone用CSVの生成に失敗しました');
+    } finally {
+      setKeiriBusy('');
+    }
+  };
+
   // 経理用CSV 一括出力（一般×2拠点＋定期×2拠点＋月次サマリーを1ファイルに統合）
   const handleKeiriCsvAll = async () => {
     setKeiriBusy('all_');
@@ -525,6 +552,22 @@ const SalesTab: React.FC = () => {
                 <FiDownload className="w-4 h-4" />
                 {keiriBusy === 'all_' ? '生成中...' : '一括出力'}
               </button>
+              <button
+                onClick={handleKintoneCsv}
+                disabled={!!keiriBusy}
+                className="w-full flex items-center justify-center gap-2 py-2.5 rounded-lg bg-primary-500 text-white text-sm font-semibold disabled:opacity-40"
+              >
+                <FiDownload className="w-4 h-4" />
+                {keiriBusy === 'kintone_' ? '生成中...' : 'kintone取込用CSV'}
+              </button>
+              {kintoneWarnings.length > 0 && (
+                <div className="bg-red-50 rounded-xl p-3 text-sm leading-relaxed text-red-800">
+                  <p className="font-bold">取り込む前に確認してください</p>
+                  <ul className="mt-1 list-disc pl-5 space-y-1">
+                    {kintoneWarnings.map((w, i) => <li key={i}>{w}</li>)}
+                  </ul>
+                </div>
+              )}
             </div>
           </div>
 
