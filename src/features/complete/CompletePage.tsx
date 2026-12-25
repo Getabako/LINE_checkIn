@@ -5,6 +5,7 @@ import { ja } from 'date-fns/locale';
 import { FiCopy, FiHome, FiStar, FiFileText, FiLoader, FiCalendar, FiClock, FiMapPin, FiCheck, FiMail, FiDownload } from 'react-icons/fi';
 import { FlowSteps } from '../../components/common/FlowSteps';
 import { FACILITY_ILLUST, ILLUST } from '../../lib/illust';
+import { ContactSection } from '../../components/common/ContactSection';
 import { Header } from '../../components/common/Header';
 import { Button } from '../../components/common/Button';
 import { Loading } from '../../components/common/Loading';
@@ -387,6 +388,9 @@ export const CompletePage: React.FC = () => {
             <span className="text-[1.4rem] font-extrabold text-primary-600">¥{grandTotal.toLocaleString()}</span>
           </div>
         </section>
+        <div className="mt-8">
+          <ContactSection />
+        </div>
       </main>
 
       {/* 固定フッター */}

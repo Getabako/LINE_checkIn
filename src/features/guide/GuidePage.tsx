@@ -1,9 +1,10 @@
 import React from 'react';
 import { useNavigate } from 'react-router-dom';
 import {
-  FiCalendar, FiXCircle, FiKey, FiFileText, FiRepeat, FiAward, FiHelpCircle,
+  FiCalendar, FiXCircle, FiKey, FiFileText, FiRepeat, FiAward,
   FiMapPin, FiGrid, FiCreditCard, FiList, FiDownload, FiMail, FiHome, FiMessageCircle,
 } from 'react-icons/fi';
+import { ContactSection } from '../../components/common/ContactSection';
 import { Header } from '../../components/common/Header';
 import { Button } from '../../components/common/Button';
 import { ILLUST } from '../../lib/illust';
@@ -114,13 +115,8 @@ export const GuidePage: React.FC = () => {
           </ul>
         </Section>
 
-        {/* お問い合わせ */}
-        <Section icon={<FiHelpCircle className="w-4 h-4" />} title="お問い合わせ">
-          <div className="box-soft px-4 py-3 flex items-center gap-3">
-            <FiMessageCircle className="w-7 h-7 text-line-green flex-shrink-0" />
-            <p className="text-[0.95rem] font-bold text-ink-soft">LINE公式アカウントから</p>
-          </div>
-        </Section>
+        {/* 困ったときの連絡先 */}
+        <ContactSection />
       </main>
 
       <div className="footer-bar">

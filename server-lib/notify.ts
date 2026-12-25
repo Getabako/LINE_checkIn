@@ -18,6 +18,12 @@ const FACILITY_NAMES: Record<string, string> = {
   TRAINING_SHARED: 'トレーニングルーム（相席）',
 };
 
+// 予約完了メッセージの最後に付ける連絡先（管理画面で文面を変えていても必ず付く。画面側は src/lib/contact.ts）
+const CONTACT_LINES =
+  '\n\n【扉が開かないなど困ったとき】\n' +
+  '平日 9:00〜17:00：018-838-6943\n' +
+  '夜間・早朝・土日祝：050-1784-0792';
+
 export interface NotificationTemplates {
   bookingComplete: string;
   bookingCancelled: string;
@@ -149,7 +155,7 @@ export async function notifyBookingComplete(checkinId: string): Promise<void> {
           days.map((d) => `${d.date} ${formatTime(d.startTime, d.duration)}　${d.pinCode || ''}`).join('\n');
       }
     }
-    await sendTextMessage(lineUserId, text + datesLine);
+    await sendTextMessage(lineUserId, text + datesLine + CONTACT_LINES);
     await ref.update({ notified: true });
   } catch (e) {
     console.error('notifyBookingComplete error:', e);

@@ -4,6 +4,7 @@ import { format } from 'date-fns';
 import { ja } from 'date-fns/locale';
 import { FiClock, FiMapPin, FiTrash2, FiPlus, FiCopy, FiAlertCircle, FiAward, FiFileText, FiLoader, FiCreditCard, FiXCircle, FiCheck, FiCheckCircle, FiKey, FiDownload, FiMail, FiUser } from 'react-icons/fi';
 import { FACILITY_ILLUST, ILLUST } from '../../lib/illust';
+import { ContactSection } from '../../components/common/ContactSection';
 import { Header } from '../../components/common/Header';
 import { Button } from '../../components/common/Button';
 import { Loading } from '../../components/common/Loading';
@@ -535,6 +536,9 @@ export const ReservationsPage: React.FC = () => {
             )}
           </>
         )}
+        <div className="mt-8">
+          <ContactSection />
+        </div>
       </main>
 
       {/* 新規予約ボタン */}
