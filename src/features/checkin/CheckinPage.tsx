@@ -16,7 +16,7 @@ import {
   calculateEndTime,
   getAvailableDurations,
 } from '../../lib/price';
-import { checkinApi, AvailabilityInfo, LocationId, FacilityType } from '../../lib/api';
+import { checkinApi, membershipApi, AvailabilityInfo, LocationId, FacilityType } from '../../lib/api';
 import clsx from 'clsx';
 
 const WEEKDAY_LABELS = ['日', '月', '火', '水', '木', '金', '土'];
@@ -427,10 +427,19 @@ export const CheckinPage: React.FC = () => {
     return { ...result, dateCount: 1 };
   }, [location, facilityType, date, dates, startTime, duration, multiDateMode]);
 
+  // 相席プランが無料の会員区分（社員）は、相席プランの利用時間に上限を付けない
+  const [sharedFree, setSharedFree] = React.useState(false);
+  React.useEffect(() => {
+    membershipApi.get()
+      .then((res) => setSharedFree(res.membership?.memberType?.sharedDiscountType === 'FREE'))
+      .catch(() => { /* 会員情報が取れないときは通常の上限のまま */ });
+  }, []);
+  const noLimit = sharedFree && facilityType === 'TRAINING_SHARED';
+
   const availableDurations = React.useMemo(() => {
     if (!startTime) return [1, 2, 3, 4];
-    return getAvailableDurations(startTime);
-  }, [startTime]);
+    return getAvailableDurations(startTime, noLimit);
+  }, [startTime, noLimit]);
 
   React.useEffect(() => {
     if (startTime && !availableDurations.includes(duration)) {
@@ -637,7 +646,7 @@ export const CheckinPage: React.FC = () => {
                 利用時間
               </label>
               <div className="grid grid-cols-4 gap-2">
-                {[1, 2, 3, 4].map((d) => (
+                {(noLimit && startTime ? availableDurations : [1, 2, 3, 4]).map((d) => (
                   <button
                     key={d}
                     onClick={() => setDuration(d)}

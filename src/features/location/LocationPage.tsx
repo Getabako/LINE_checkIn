@@ -25,6 +25,7 @@ const formatMemberDiscount = (mt: MemberType): string => {
   if (mt.gymDiscountType || mt.trainingDiscountType || mt.monthlyCoversTraining) {
     const g = fmtD(mt.gymDiscountType, mt.gymDiscountValue);
     const t = mt.monthlyCoversTraining ? '月額契約中無料' : fmtD(mt.trainingDiscountType, mt.trainingDiscountValue);
+    if (mt.sharedDiscountType) return `体育館 ${g || '通常'} / 相席 ${fmtD(mt.sharedDiscountType, mt.sharedDiscountValue)}`;
     if (!g && !t) return '';
     if (g === t) return g;
     return `体育館 ${g || '通常'} / ジム ${t || '通常'}`;

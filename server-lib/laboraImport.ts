@@ -7,6 +7,7 @@
 //   - 再取り込み時、LaBOLA 側でキャンセル・削除になった予約はミニアプリ側も取り消す
 //   - 決済は発生させない（定期=請求書払い、LaBOLA でカード決済済みの一般予約はそのまま支払い済み扱い）
 //   - 鍵は lockState='PENDING' で予約だけ作り、lockQueue がまとめて発行する
+import { memberCodeOfLabola, memberDiscountOf } from './memberDiscount.js';
 import * as holidayJpModule from '@holiday-jp/holiday_jp';
 import { getDb, COLLECTIONS } from './db.js';
 import { loadPriceTable } from './prices.js';
@@ -78,18 +79,6 @@ function facilityTypeOf(content: string): string | null {
   return null;
 }
 
-// LaBOLA顧客タイプ → 会員種別コード（顧客CSV取り込みと同じ対応）
-function memberCodeOf(customerType: string): string {
-  const v = (customerType || '').trim();
-  if (v === 'S-01') return 'S-01';
-  if (v === 'TR-00' || v === 'T-00') return 'TR-00';
-  if (v === 'TR-01' || v === 'T-01') return 'TR-01';
-  if (v === 'その他') return 'OTHER';
-  // LaBOLA の顧客タイプ名は「マンスリーサブスク会員」（旧称: 学生会員）。トレーニングルームが無料になる月額会員
-  if (v === '学生会員' || v === 'マンスリーサブスク会員') return 'STUDENT';
-  return 'GENERAL';
-}
-
 const isActive = (c: CheckinDoc) => c.status === 'PAID' || c.status === 'PENDING';
 const hourOf = (t: string) => parseInt(String(t).split(':')[0], 10);
 
@@ -101,6 +90,8 @@ interface MemberTypeDoc {
   gymDiscountValue?: number;
   trainingDiscountType?: string;
   trainingDiscountValue?: number;
+  sharedDiscountType?: string;
+  sharedDiscountValue?: number;
   monthlyCoversTraining?: boolean;
   // 施設別の設定が無い会員区分は、共通の割引設定を使う（決済側と同じ後方互換）
   discountType?: string;
@@ -130,22 +121,7 @@ function computePrice(
     original += 'ALLDAY' in day ? day.ALLDAY : day[start + i < 17 ? 'DAYTIME' : 'EVENING'];
   }
   // 割引の決まりは決済時（api/payments/create-checkout.ts）と同じ
-  let discount = 0;
-  if (memberType) {
-    const isGym = facilityType === 'GYM';
-    const facilityTypeSetting = isGym ? memberType.gymDiscountType : memberType.trainingDiscountType;
-    const type = !isGym && memberType.monthlyCoversTraining
-      ? 'FREE'
-      : (facilityTypeSetting || memberType.discountType || 'NONE');
-    const value = Number(
-      facilityTypeSetting
-        ? (isGym ? memberType.gymDiscountValue : memberType.trainingDiscountValue)
-        : memberType.discountValue,
-    ) || 0;
-    if (type === 'FREE') discount = original;
-    else if (type === 'PERCENTAGE') discount = Math.floor(original * (value / 100));
-    else if (type === 'FIXED_PER_HOUR') discount = Math.min(original, Math.abs(value) * duration);
-  }
+  const discount = memberType ? memberDiscountOf(memberType, facilityType, original, duration) : 0;
   return { original, total: Math.max(0, original - discount) };
 }
 
@@ -338,7 +314,7 @@ export async function importLaboraReservations(params: {
       }
 
       const user = await resolveUser(row);
-      const code = memberCodeOf(row.customerType);
+      const code = memberCodeOfLabola(row.customerType);
       const memberType = code === 'GENERAL' ? undefined : typeByCode.get(code);
 
       // 会員区分が付いていなければ付与（割引料金・定期扱いのため）

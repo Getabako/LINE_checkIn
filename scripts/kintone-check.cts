@@ -18,14 +18,15 @@ const checkins: any[] = [
   { ...mk('YABASE', '2027-01-23', '08:00', 8), ...rec, totalPrice: 1925 * 8 },
   mk('ASP', '2027-01-13', '08:00', 7), mk('ASP', '2027-01-13', '17:00', 4), mk('ASP', '2027-01-14', '17:00', 3),
   mk('ASP', '2027-01-16', '08:00', 11), mk('ASP', '2027-01-17', '08:00', 12), mk('ASP', '2027-01-24', '08:00', 4),
-  mk('ASP', '2027-01-24', '13:00', 1, { memberTypeName: 'TR-00', cut: 0.3 }), mk('ASP', '2027-01-11', '08:00', 6),
-  { ...mk('ASP', '2027-01-20', '10:00', 1), facilityType: 'TRAINING_SHARED', memberTypeName: 'TR-00', totalPrice: 0 },
+  mk('ASP', '2027-01-24', '13:00', 1, { memberTypeName: '社員', cut: 0.5 }), mk('ASP', '2027-01-11', '08:00', 6),
+  { ...mk('ASP', '2027-01-20', '10:00', 1), facilityType: 'TRAINING_SHARED', memberTypeName: '社員', totalPrice: 0 },
 ];
 const out = buildKintoneCsv(checkins, [], '2027-01-01');
 const mine = Buffer.from(encodeShiftJis(out.rows.map((r) => r.join(',')).join('\r\n') + '\r\n'));
 const sample = fs.readFileSync(process.argv[2]);
 const blankMemo = (b: Buffer) => b.toString('latin1').split('\r\n').map((l, i) => { const c = l.split(','); if (i && c.length > 18) c[18] = ''; return c.join(','); });
-const a = blankMemo(mine), b = blankMemo(sample);
+// 社員割引は 30% → 50% に変わったので、ひな形の単価を読み替えて比べる
+const a = blankMemo(mine), b = blankMemo(sample).map((l) => l.replace(',-750,-825,', ',-1250,-1375,'));
 console.log('warnings', out.warnings);
 const diff = b.map((l, i) => (l === a[i] ? -1 : i)).filter((i) => i >= 0);
 console.log(a.length === b.length && !diff.length ? 'OK ひな形と一致（受注メモ以外）' : `NG 行 ${diff} (${a.length}/${b.length})`);

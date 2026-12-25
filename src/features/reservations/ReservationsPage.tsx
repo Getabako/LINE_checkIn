@@ -29,6 +29,7 @@ const formatMemberDiscount = (mt: MemberType): string => {
     const tr = mt.monthlyCoversTraining
       ? '月額契約中無料'
       : fmtDiscount(mt.trainingDiscountType, mt.trainingDiscountValue);
+    if (mt.sharedDiscountType) return `体育館: ${gym} / 相席: ${fmtDiscount(mt.sharedDiscountType, mt.sharedDiscountValue)}`;
     if (gym === tr) return `体育館・ジム: ${gym}`;
     return `体育館: ${gym} / ジム: ${tr}`;
   }

@@ -11,6 +11,10 @@ export const getEffectiveDiscount = (
   if (!isGym && memberType.monthlyCoversTraining) {
     return { type: 'FREE', value: 0 };
   }
+  // 相席プランだけ別の割引（社員は相席だけ無料）
+  if (facilityType === 'TRAINING_SHARED' && memberType.sharedDiscountType) {
+    return { type: memberType.sharedDiscountType, value: Number(memberType.sharedDiscountValue) || 0 };
+  }
   const t = isGym ? memberType.gymDiscountType : memberType.trainingDiscountType;
   const v = isGym ? memberType.gymDiscountValue : memberType.trainingDiscountValue;
   if (t) return { type: t, value: Number(v) || 0 };
@@ -162,6 +166,8 @@ export const isValidEndTime = (startTime: string, duration: number): boolean => 
 };
 
 // 選択可能な利用時間を取得
-export const getAvailableDurations = (startTime: string): number[] => {
-  return DURATION_OPTIONS.filter(d => isValidEndTime(startTime, d));
+// noLimit: 時間制限なし（社員の相席プラン）。閉館の 21:00 まで選べる
+export const getAvailableDurations = (startTime: string, noLimit = false): number[] => {
+  const options: readonly number[] = noLimit ? Array.from({ length: 14 }, (_, i) => i + 1) : DURATION_OPTIONS;
+  return options.filter(d => isValidEndTime(startTime, d));
 };

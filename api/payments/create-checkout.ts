@@ -1,6 +1,7 @@
 import type { VercelRequest, VercelResponse } from '@vercel/node';
 import Stripe from 'stripe';
 import crypto from 'crypto';
+import { memberDiscountOf } from '../../server-lib/memberDiscount.js';
 import { facilityMeta } from '../../server-lib/paymentMeta.js';
 import { getDb, COLLECTIONS, FieldValue } from '../../server-lib/db.js';
 import { verifyLiffToken } from '../../server-lib/auth.js';
@@ -211,43 +212,8 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
           const memberType = memberTypeDoc.data()!;
           memberTypeName = memberType.name || null;
 
-          // 施設別の割引設定を解決（体育館=GYM / ジム=TRAINING_*）
-          const isGym = facilityType === 'GYM';
-          let discountType: string;
-          let discountValue: number;
-          if (!isGym && memberType.monthlyCoversTraining) {
-            discountType = 'FREE';
-            discountValue = 0;
-          } else {
-            const t = isGym ? memberType.gymDiscountType : memberType.trainingDiscountType;
-            const v = isGym ? memberType.gymDiscountValue : memberType.trainingDiscountValue;
-            if (t) {
-              discountType = t;
-              discountValue = Number(v) || 0;
-            } else {
-              // 後方互換
-              discountType = memberType.discountType || (memberType.discounts ? 'FIXED_PER_HOUR' : 'NONE');
-              discountValue = Number(memberType.discountValue) || 0;
-            }
-          }
-
           for (let i = 0; i < perDatePrices.length; i++) {
-            const dayBase = perDatePrices[i].price;
-            let dayDiscount = 0;
-            if (discountType === 'FREE') {
-              dayDiscount = dayBase;
-            } else if (discountType === 'PERCENTAGE') {
-              dayDiscount = Math.floor(dayBase * (discountValue / 100));
-            } else if (discountType === 'FIXED_PER_HOUR') {
-              dayDiscount = Math.min(dayBase, Math.abs(discountValue) * duration);
-            } else if (memberType.discounts) {
-              // 旧データ互換: 拠点別の固定/h
-              const legacyPerHour = Number(memberType.discounts?.[location]) || 0;
-              if (legacyPerHour !== 0) {
-                dayDiscount = Math.min(dayBase, Math.abs(legacyPerHour) * duration);
-              }
-            }
-            memberDiscountPerDate[i] = dayDiscount;
+            memberDiscountPerDate[i] = memberDiscountOf(memberType, facilityType, perDatePrices[i].price, duration);
           }
         }
       }

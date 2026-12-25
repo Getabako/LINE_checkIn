@@ -59,6 +59,7 @@ const formatDiscount = (m: MemberType): string => {
   if (m.gymDiscountType || m.trainingDiscountType || m.monthlyCoversTraining) {
     const g = fmtDisc(m.gymDiscountType, m.gymDiscountValue);
     const t = m.monthlyCoversTraining ? '月額契約中無料' : fmtDisc(m.trainingDiscountType, m.trainingDiscountValue);
+    if (m.sharedDiscountType) return `体育館 ${g} / ジム貸切 ${t} / ジム相席 ${fmtDisc(m.sharedDiscountType, m.sharedDiscountValue)}`;
     return `体育館 ${g} / ジム ${t}`;
   }
   const t = m.discountType || 'NONE';
@@ -1824,6 +1825,8 @@ const MembersTab: React.FC = () => {
     gymDiscountValue: 0,
     trainingDiscountType: 'NONE' as DiscountType,
     trainingDiscountValue: 0,
+    sharedDiscountType: '' as DiscountType | '',
+    sharedDiscountValue: 0,
     monthlyFee: 0,
     monthlyCoversTraining: false,
     sortOrder: 0,
@@ -2136,6 +2139,8 @@ const MembersTab: React.FC = () => {
       gymDiscountValue: Number(m.gymDiscountValue ?? m.discountValue ?? 0),
       trainingDiscountType: (m.trainingDiscountType || m.discountType || 'NONE') as DiscountType,
       trainingDiscountValue: Number(m.trainingDiscountValue ?? m.discountValue ?? 0),
+      sharedDiscountType: (m.sharedDiscountType || '') as DiscountType | '',
+      sharedDiscountValue: Number(m.sharedDiscountValue || 0),
       monthlyFee: Number(m.monthlyFee || 0),
       monthlyCoversTraining: !!m.monthlyCoversTraining,
       sortOrder: Number(m.sortOrder || 0),
@@ -2191,7 +2196,7 @@ const MembersTab: React.FC = () => {
 
   // クイック登録（要件に沿った既定値）
   const handleSeedDefaults = async () => {
-    if (!confirm('6種類の会員区分を一括登録しますか？（既存と重複する場合は手動で削除してください）')) return;
+    if (!confirm('5種類の会員区分を一括登録しますか？（既存と重複する場合は手動で削除してください）')) return;
     const seeds: Array<Partial<MemberType>> = [
       {
         code: 'GENERAL', name: '一般', description: '体育館・ジム 通常料金',
@@ -2200,9 +2205,10 @@ const MembersTab: React.FC = () => {
         monthlyFee: 0, sortOrder: 1,
       },
       {
-        code: 'OTHER', name: 'その他', description: '体育館・ジム 30%OFF',
-        gymDiscountType: 'PERCENTAGE', gymDiscountValue: 30,
-        trainingDiscountType: 'PERCENTAGE', trainingDiscountValue: 30,
+        code: 'STAFF', name: '社員', description: '体育館 50%OFF / ジム 相席プラン無料',
+        gymDiscountType: 'PERCENTAGE', gymDiscountValue: 50,
+        trainingDiscountType: 'NONE', trainingDiscountValue: 0,
+        sharedDiscountType: 'FREE', sharedDiscountValue: 0,
         monthlyFee: 0, sortOrder: 2,
       },
       {
@@ -2210,12 +2216,6 @@ const MembersTab: React.FC = () => {
         gymDiscountType: 'FIXED_PER_HOUR', gymDiscountValue: 275,
         trainingDiscountType: 'FIXED_PER_HOUR', trainingDiscountValue: 275,
         monthlyFee: 0, sortOrder: 3,
-      },
-      {
-        code: 'TR-00', name: 'TR-00（定期）', description: '体育館・ジム 無料',
-        gymDiscountType: 'FREE', gymDiscountValue: 0,
-        trainingDiscountType: 'FREE', trainingDiscountValue: 0,
-        monthlyFee: 0, sortOrder: 4,
       },
       {
         code: 'TR-01', name: 'TR-01（定期）', description: '体育館 通常料金 / ジム 25%OFF',
@@ -2326,7 +2326,7 @@ const MembersTab: React.FC = () => {
         <div className="bg-white p-4 rounded-2xl shadow-card border border-gray-100 space-y-3">
           <p className="text-xs text-gray-600 leading-relaxed">
             Laboraからエクスポートした顧客CSVを取り込みます。電話番号で既存ユーザーと突合し、未登録は仮ユーザーとして作成、顧客タイプに応じて会員種別を自動付与します。<br />
-            <span className="text-gray-400">マッピング: 通常会員・ビジター→一般 / その他→OTHER / S-01→S-01 / TR-00→TR-00 / TR-01→TR-01 / 学生会員→STUDENT</span>
+            <span className="text-gray-400">マッピング: 通常会員・ビジター→一般 / その他・TR-00→社員 / S-01→S-01 / TR-01→TR-01 / 学生会員→STUDENT</span>
           </p>
           <input
             type="file" accept=".csv,text/csv"
@@ -2459,6 +2459,25 @@ const MembersTab: React.FC = () => {
                 />
                 月額契約中はジム利用を無料にする（STUDENT用）
               </label>
+            </div>
+
+            {/* 相席プランだけの割引 */}
+            <div className="border rounded-lg p-2">
+              <p className="text-sm font-semibold text-gray-700 mb-1">ジムの相席プランだけの割引</p>
+              <div className="grid grid-cols-2 gap-2">
+                <select value={typeForm.sharedDiscountType} onChange={(e) => setTypeForm({ ...typeForm, sharedDiscountType: e.target.value as DiscountType | '' })} className="px-3 py-2 border rounded-lg text-sm">
+                  <option value="">ジムと同じ</option>
+                  {(['NONE', 'PERCENTAGE', 'FIXED_PER_HOUR', 'FREE'] as DiscountType[]).map((t) => (
+                    <option key={t} value={t}>{DISCOUNT_TYPE_LABEL[t]}</option>
+                  ))}
+                </select>
+                <input
+                  type="number" placeholder="割引値" value={typeForm.sharedDiscountValue}
+                  onChange={(e) => setTypeForm({ ...typeForm, sharedDiscountValue: Number(e.target.value) })}
+                  className="w-full px-3 py-2 border rounded-lg text-sm"
+                  disabled={typeForm.sharedDiscountType !== 'PERCENTAGE' && typeForm.sharedDiscountType !== 'FIXED_PER_HOUR'}
+                />
+              </div>
             </div>
 
             <div className="grid grid-cols-2 gap-2">

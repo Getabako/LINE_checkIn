@@ -972,7 +972,11 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
     }
 
     if (action === 'createMemberType' && req.method === 'POST') {
-      const { code, name, description, discountType, discountValue, monthlyFee, sortOrder, isActive, selfSignup } = req.body;
+      const {
+        code, name, description, discountType, discountValue, monthlyFee, sortOrder, isActive, selfSignup,
+        gymDiscountType, gymDiscountValue, trainingDiscountType, trainingDiscountValue,
+        sharedDiscountType, sharedDiscountValue, monthlyCoversTraining,
+      } = req.body;
       if (!code || !name) return res.status(400).json({ error: 'Missing code or name' });
       const now = new Date().toISOString();
       const data = {
@@ -981,6 +985,13 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
         description: description || '',
         discountType: discountType || 'NONE',
         discountValue: Number(discountValue) || 0,
+        gymDiscountType: gymDiscountType || null,
+        gymDiscountValue: Number(gymDiscountValue) || 0,
+        trainingDiscountType: trainingDiscountType || null,
+        trainingDiscountValue: Number(trainingDiscountValue) || 0,
+        sharedDiscountType: sharedDiscountType || null,
+        sharedDiscountValue: Number(sharedDiscountValue) || 0,
+        monthlyCoversTraining: monthlyCoversTraining === true,
         monthlyFee: Number(monthlyFee) || 0,
         selfSignup: selfSignup === true,
         sortOrder: Number(sortOrder) || 0,
@@ -1196,17 +1207,7 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
         if (data.code) codeToTypeId.set(data.code, d.id);
       });
 
-      // Labora顧客タイプ → 会員種別code マッピング
-      const mapCustomerTypeToCode = (t: string): string => {
-        const v = (t || '').trim();
-        if (v === 'S-01') return 'S-01';
-        if (v === 'TR-00' || v === 'T-00') return 'TR-00';
-        if (v === 'TR-01' || v === 'T-01') return 'TR-01';
-        if (v === 'その他') return 'OTHER';
-        if (v === '学生会員' || v === 'マンスリーサブスク会員') return 'STUDENT';
-        // 通常会員・ビジター・空欄 → GENERAL
-        return 'GENERAL';
-      };
+      const { memberCodeOfLabola } = await import('../server-lib/memberDiscount.js');
 
       // 電話番号正規化（ハイフン/全角/空白除去、先頭0確保）
       const normPhone = (s: string): string => {
@@ -1215,16 +1216,19 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
         return z.replace(/[^0-9]/g, '');
       };
 
+      // 会社の代表番号で登録した社員どうしが 1 人にまとまらないよう、電話番号は名前とセットで照らし合わせる
+      const phoneKey = (phone: string, name?: string): string => `${phone}|${(name || '').replace(/[\s\u3000]/g, '')}`;
+
       // 既存usersをロードしてphone索引を作成
       const usersSnap = await db.collection(COLLECTIONS.USERS).get();
       const phoneToUserId = new Map<string, string>();
       const customerNoToUserId = new Map<string, string>();
       usersSnap.docs.forEach((d) => {
-        const u = d.data() as { phone?: string; mobile?: string; customerNumber?: string };
+        const u = d.data() as { phone?: string; mobile?: string; customerNumber?: string; name?: string };
         const p1 = normPhone(u.phone || '');
         const p2 = normPhone(u.mobile || '');
-        if (p1) phoneToUserId.set(p1, d.id);
-        if (p2) phoneToUserId.set(p2, d.id);
+        if (p1) phoneToUserId.set(phoneKey(p1, u.name), d.id);
+        if (p2) phoneToUserId.set(phoneKey(p2, u.name), d.id);
         if (u.customerNumber) customerNoToUserId.set(u.customerNumber, d.id);
       });
 
@@ -1251,12 +1255,12 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
         try {
           const customerNumber = String(raw.customerNumber || '').trim();
           const phone = normPhone(raw.mobile || raw.phone || '');
-          const code = mapCustomerTypeToCode(raw.customerType);
+          const code = memberCodeOfLabola(raw.customerType);
           const memberTypeId = codeToTypeId.get(code);
 
           // ユーザー特定
           let userId: string | undefined;
-          if (phone) userId = phoneToUserId.get(phone);
+          if (phone) userId = phoneToUserId.get(phoneKey(phone, raw.name));
           if (!userId && customerNumber) userId = customerNoToUserId.get(customerNumber);
 
           const userPayload = {
@@ -1289,7 +1293,7 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
               createdAt: now,
             });
             userId = ref.id;
-            if (phone) phoneToUserId.set(phone, userId);
+            if (phone) phoneToUserId.set(phoneKey(phone, raw.name), userId);
             if (customerNumber) customerNoToUserId.set(customerNumber, userId);
             created++;
           }

@@ -251,6 +251,8 @@ export interface MemberType {
   gymDiscountValue?: number;
   trainingDiscountType?: DiscountType; // ジム（TRAINING_PRIVATE/SHARED）
   trainingDiscountValue?: number;
+  sharedDiscountType?: DiscountType | '' | null; // 相席プランだけ別の割引にするとき（空 = ジムと同じ）
+  sharedDiscountValue?: number;
   monthlyFee?: number;                  // 月額（STUDENT=3630等）
   monthlyCoversTraining?: boolean;      // 月額契約中ジム利用無料（STUDENT用）
   selfSignup?: boolean;                 // アプリから申込み（カードで毎月自動決済）を受け付ける

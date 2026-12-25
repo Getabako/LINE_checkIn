@@ -56,17 +56,18 @@ interface LocationCodes {
 const CODES: Record<string, LocationCodes> = {
   YABASE: {
     spot: 1, annual: 6, price: { weekdayDay: 1500, weekdayNight: 2000, sat: 2000, sun: 2000, holiday: 2000 },
-    staff: { day: [13, 450], other: [11, 600] }, annualDiscount: 12,
+    staff: { day: [13, 750], other: [11, 1000] }, annualDiscount: 12,
   },
   ASP: {
     spot: 15, annual: 21, price: { weekdayDay: 2000, weekdayNight: 2500, sat: 2500, sun: 2500, holiday: 2500 },
-    staff: { day: [27, 600], other: [28, 750] }, annualDiscount: 29,
+    staff: { day: [27, 1000], other: [28, 1250] }, annualDiscount: 29,
   },
 };
 const ANNUAL_DISCOUNT = 250;
 const TRAINING_CODE = 20;
 const TRAINING_PRICES = [2000, 500, 1500, 1400, 3300];
-const isStaff = (x: KeiriCheckin): boolean => x.memberTypeName === (x.location === 'ASP' ? 'TR-00' : 'その他');
+// 社員の体育館は 50% 引き（2026-12-25〜。対応表の金額は 30% 引きのときのもの）
+const isStaff = (x: KeiriCheckin): boolean => x.memberTypeName === '社員';
 
 interface Line { product: number; price: number; qty: number; unit: '枠' | '件' }
 class Order {
