@@ -38,7 +38,11 @@ const GENERAL_CUSTOMER: Record<string, Customer> = {
 // 全角・半角、㈱と株式会社、空白、大文字・小文字の違いを無視して名前を比べる
 const normalize = (s: string): string =>
   s.replace(/《.*?》/g, '').normalize('NFKC').replace(/\(株\)/g, '株式会社').replace(/\s/g, '').toLowerCase();
-const findCustomer = (name: string): Customer | undefined => CUSTOMERS.find((x) => normalize(x.name) === normalize(name));
+// アプリの請求先名と kintone の得意先名が違う団体（左: アプリ、右: 得意先コード）
+const SAME_CUSTOMER: Record<string, string> = { やばせTTC: '0000707', TTC: '0000707' }; // Young.Generation
+const ALIASES = new Map(Object.entries(SAME_CUSTOMER).map(([name, code]) => [normalize(name), code]));
+const findCustomer = (name: string): Customer | undefined =>
+  CUSTOMERS.find((x) => normalize(x.name) === normalize(name) || x.code === ALIASES.get(normalize(name)));
 
 type Slot = 'weekdayDay' | 'weekdayNight' | 'sat' | 'sun' | 'holiday';
 const SLOTS: Slot[] = ['weekdayDay', 'weekdayNight', 'sat', 'sun', 'holiday'];
