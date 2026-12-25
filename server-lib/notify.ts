@@ -135,7 +135,21 @@ export async function notifyBookingComplete(checkinId: string): Promise<void> {
       price: (c.totalPrice || 0).toLocaleString(),
       pin: c.pinCode || '',
     });
-    await sendTextMessage(lineUserId, text);
+    // 複数日のまとめ予約は日によって番号が変わることがあるので、全部の日の番号を後ろに足す
+    let datesLine = '';
+    if (c.groupId) {
+      const group = await db.collection(COLLECTIONS.CHECKINS).where('groupId', '==', c.groupId).get();
+      const days = group.docs
+        .map((d) => d.data())
+        .filter((d) => d.status === 'PAID')
+        .sort((a, b) => String(a.date).localeCompare(String(b.date)));
+      if (days.length > 1) {
+        datesLine =
+          '\n\n【日ごとの解錠コード】\n' +
+          days.map((d) => `${d.date} ${formatTime(d.startTime, d.duration)}　${d.pinCode || ''}`).join('\n');
+      }
+    }
+    await sendTextMessage(lineUserId, text + datesLine);
     await ref.update({ notified: true });
   } catch (e) {
     console.error('notifyBookingComplete error:', e);

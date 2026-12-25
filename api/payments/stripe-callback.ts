@@ -1,11 +1,7 @@
 import type { VercelRequest, VercelResponse } from '@vercel/node';
 import Stripe from 'stripe';
-import { getDb, COLLECTIONS, FieldValue } from '../../server-lib/db.js';
-import { createBooking, isRemoteLockConfigured } from '../../server-lib/remotelock.js';
-
-function generatePinCode(): string {
-  return Math.floor(1000 + Math.random() * 9000).toString();
-}
+import { getDb, COLLECTIONS } from '../../server-lib/db.js';
+import { checkinIdsOf, confirmPaidSession } from '../../server-lib/confirmPayment.js';
 
 export default async function handler(req: VercelRequest, res: VercelResponse) {
   if (req.method !== 'GET') {
@@ -56,12 +52,6 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
 
     const checkin = checkinDoc.data()!;
 
-    // 既に処理済みの場合は完了ページへ
-    if (checkin.status === 'PAID') {
-      const groupParam = checkin.groupId ? `&groupId=${checkin.groupId}` : '';
-      return res.redirect(`${baseUrl}/complete?checkinId=${checkinId}${groupParam}`);
-    }
-
     // Stripe Session検証
     const stripeSecretKey = process.env.STRIPE_SECRET_KEY;
     if (!stripeSecretKey) {
@@ -75,105 +65,12 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
       return res.redirect(`${baseUrl}/payment?cancelled=true`);
     }
 
-    // 複数日予約: metadataからcheckinIdsを取得
-    const checkinIdsStr = session.metadata?.checkinIds || checkinId;
-    const allCheckinIds = checkinIdsStr.split(',').filter(Boolean);
-
-    // 各checkinにPINを発行（グループ内は同一PINを使用）
-    const isMultiDate = allCheckinIds.length > 1;
-    let groupPinCode: string | null = null;
-
-    for (const cId of allCheckinIds) {
-      const cDoc = await db.collection(COLLECTIONS.CHECKINS).doc(cId).get();
-      if (!cDoc.exists) continue;
-      const cData = cDoc.data()!;
-      if (cData.status === 'PAID') continue;
-
-      let pinCode: string;
-      let remoteLockError: string | null = null;
-
-      if (!cData.skipRemoteLock && isRemoteLockConfigured()) {
-        try {
-          const startHour = parseInt(cData.startTime.split(':')[0], 10);
-          const endHour = startHour + cData.duration;
-          const parsedDate = new Date(cData.date);
-          const dateStr = parsedDate.toISOString().split('T')[0];
-
-          const startsAt = `${dateStr}T${String(startHour).padStart(2, '0')}:00:00+09:00`;
-          const endsAt = `${dateStr}T${String(endHour).padStart(2, '0')}:00:00+09:00`;
-
-          const result = await createBooking({
-            checkinId: cId,
-            name: `Checkin ${cId}`,
-            startsAt,
-            endsAt,
-            location: cData.location,
-            facilityType: cData.facilityType,
-            pin: groupPinCode || undefined,
-          });
-          pinCode = result.pinCode;
-        } catch (error) {
-          console.error('RemoteLock API error, falling back to random PIN:', error);
-          pinCode = groupPinCode || generatePinCode();
-          remoteLockError = error instanceof Error ? error.message : String(error);
-        }
-      } else {
-        pinCode = groupPinCode || generatePinCode();
-      }
-
-      // グループ内は最初のPINを共有
-      if (!groupPinCode && isMultiDate) {
-        groupPinCode = pinCode;
-      }
-
-      await cDoc.ref.update({
-        status: 'PAID',
-        pinCode,
-        paymentId: sessionId,
-        updatedAt: new Date().toISOString(),
-        ...(remoteLockError ? { remoteLockFailed: true, remoteLockError } : {}),
-      });
-      if (remoteLockError) {
-        const { notifyAdminRemoteLockFailure } = await import('../../server-lib/notify.js');
-        await notifyAdminRemoteLockFailure({
-          checkinId: cId,
-          location: cData.location,
-          facilityType: cData.facilityType,
-          date: cData.date,
-          startTime: cData.startTime,
-          duration: cData.duration,
-          pinCode,
-          error: remoteLockError,
-          source: 'stripe-callback',
-        });
-      }
+    // 支払いと予約の組み合わせが違うときは確定しない
+    if (!checkinIdsOf(session).includes(checkinId)) {
+      return res.redirect(`${baseUrl}/?error=payment_error`);
     }
-
-    // クーポン使用回数を更新（1回のみ）
-    if (checkin.couponId) {
-      try {
-        const couponRef = db.collection('coupons').doc(checkin.couponId);
-                await couponRef.update({ usedCount: FieldValue.increment(1) });
-
-        await db.collection('couponRedemptions').add({
-          couponId: checkin.couponId,
-          userId: checkin.userId,
-          checkinId,
-          discount: checkin.couponDiscount || 0,
-          createdAt: new Date().toISOString(),
-        });
-      } catch (e) {
-        console.error('Coupon usage update error:', e);
-      }
-    }
-
-    // 予約完了をLINEで通知（代表のcheckinに対して1回のみ／冪等）
-    try {
-      const { notifyBookingComplete } = await import('../../server-lib/notify.js');
-      await notifyBookingComplete(checkinId);
-    } catch (e) {
-      console.error('notify error (callback):', e);
-    }
+    // 予約を確定する（Stripe からの通知と同時に来ても、処理は 1 回だけ）
+    await confirmPaidSession(session, 'stripe-callback', 20000);
 
     const groupParam = checkin.groupId ? `&groupId=${checkin.groupId}` : '';
     return res.redirect(`${baseUrl}/complete?checkinId=${checkinId}${groupParam}`);
