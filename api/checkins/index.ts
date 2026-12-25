@@ -1,4 +1,5 @@
 import type { VercelRequest, VercelResponse } from '@vercel/node';
+import { facilityMeta } from '../../server-lib/paymentMeta.js';
 import { getDb, COLLECTIONS, FieldValue } from '../../server-lib/db.js';
 import { verifyLiffToken } from '../../server-lib/auth.js';
 import { createLogger } from '../../server-lib/logger.js';
@@ -332,8 +333,14 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
             metadata: { kind: 'event', registrationId: regRef.id, eventId: parentId, userId, lineUserId: profile.userId },
             // Stripe の「支払い」一覧と入金の明細レポートにも申込み番号を出す（経理の突き合わせ用）
             payment_intent_data: {
-              description: `イベント参加費 ${parent.title || ''} ${parent.date || ''}`.trim().slice(0, 500),
-              metadata: { kind: 'event', registrationId: regRef.id, eventId: parentId, userId },
+              description: `${facilityMeta('イベント参加費', parent.location, parent.facilityType).facility} イベント参加費 ${parent.title || ''} ${parent.date || ''}`.trim().slice(0, 500),
+              metadata: {
+                kind: 'event',
+                registrationId: regRef.id,
+                eventId: parentId,
+                userId,
+                ...facilityMeta('イベント参加費', parent.location, parent.facilityType),
+              },
             },
           });
           await regRef.update({ paymentId: session.id });

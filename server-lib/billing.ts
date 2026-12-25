@@ -4,6 +4,7 @@
 //
 // 決済完了は「決済後の戻り先（stripe-callback）」と「Stripe からの通知（stripe-webhook）」の両方から呼ばれる。
 // どちらが先に来ても、2 回来ても、売上・申込み・会員が二重にならないように、行の ID を決済の ID から決めている。
+import { facilityMeta } from './paymentMeta.js';
 import Stripe from 'stripe';
 import { getDb, COLLECTIONS, FieldValue, sql } from './db.js';
 import { sendTextMessage, isLineConfigured } from './line.js';
@@ -323,6 +324,33 @@ async function findMembershipBySubscription(subscriptionId: string) {
   return { ref, doc };
 }
 
+/** 月額会員の支払いに施設の情報を付ける（定期課金の情報は支払いに引き継がれないため）。失敗しても会員の処理は続ける */
+async function tagInvoicePayment(
+  stripe: Stripe,
+  invoice: Stripe.Invoice,
+  memberType: Record<string, any>,
+  meta: Record<string, string>
+): Promise<void> {
+  try {
+    if (!invoice.id) return;
+    const payments = await stripe.invoicePayments.list({ invoice: invoice.id, status: 'paid', limit: 1 });
+    const ref = payments.data[0]?.payment?.payment_intent;
+    const piId = typeof ref === 'string' ? ref : ref?.id;
+    if (!piId) return;
+    const tags = facilityMeta('月額会員', membershipSalesLocation(memberType));
+    const metadata = { kind: 'membership', memberTypeId: meta.memberTypeId, userId: meta.userId || '', ...tags };
+    const pi = await stripe.paymentIntents.update(piId, {
+      metadata,
+      description: `${tags.facility} ${memberType.name || '月額会員'}（月額）`,
+    });
+    // 支払い（Charge）には、決済が済んだ後の変更は引き継がれないので、こちらにも書く
+    const chargeId = typeof pi.latest_charge === 'string' ? pi.latest_charge : pi.latest_charge?.id;
+    if (chargeId) await stripe.charges.update(chargeId, { metadata });
+  } catch (e) {
+    console.error('membership payment tagging failed:', e);
+  }
+}
+
 /**
  * 月額の請求が支払われた（初回＝登録料、2 回目以降＝更新料）。
  * 決済された日の売上に入れ、会員を有効にして次回更新日を書き換える。
@@ -351,6 +379,7 @@ export async function handleInvoicePaid(stripe: Stripe, invoice: Stripe.Invoice)
     memo: [memberType.name || '月額会員', name].filter(Boolean).join('／'),
     sourceRef: invoice.id || '',
   });
+  await tagInvoicePayment(stripe, invoice, memberType, meta);
 
   const now = new Date().toISOString();
   const { ref, doc } = await findMembershipBySubscription(subscriptionId);

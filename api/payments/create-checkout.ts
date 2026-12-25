@@ -1,6 +1,7 @@
 import type { VercelRequest, VercelResponse } from '@vercel/node';
 import Stripe from 'stripe';
 import crypto from 'crypto';
+import { facilityMeta } from '../../server-lib/paymentMeta.js';
 import { getDb, COLLECTIONS, FieldValue } from '../../server-lib/db.js';
 import { verifyLiffToken } from '../../server-lib/auth.js';
 import { createBooking, isRemoteLockConfigured } from '../../server-lib/remotelock.js';
@@ -493,7 +494,7 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
           checkinId: primaryCheckinId,
           checkinIds: checkinIds.join(',').slice(0, 500),
           groupId: groupId || '',
-          location: String(location || ''),
+          ...facilityMeta('施設予約', location, facilityType),
           useDate: allDates[0] || '',
         },
       },
