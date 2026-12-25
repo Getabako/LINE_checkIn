@@ -31,10 +31,14 @@ const CUSTOMERS: Customer[] = [
   c('10735', '秋田ノーザンハピネッツ㈱', '秋田ﾉｰｻﾞﾝﾊﾋﾟﾈｯﾂ㈱'),
   c('0001241', '秋田県相撲連盟'),
 ];
+// 一般利用の得意先（2026-12-25 金子さんの対応表で《LaBOLA》から《ミニアプリ》に変更）。
+// コードは kintone に登録後（2027 年 1 月）に共有される。届いたら【未定…】を書き換えると、CSV を出せるようになる
 const GENERAL_CUSTOMER: Record<string, Customer> = {
-  YABASE: { code: '0000642', name: 'みんなの体育館やばせ《LaBOLA》', label: 'みんなの体育館やばせ《LaBOLA》' },
-  ASP: { code: '0000658', name: 'みんなの体育館ASP《LaBOLA》', label: 'みんなの体育館ASP《LaBOLA》' },
+  YABASE: { code: '【未定やばせ】', name: 'みんなの体育館やばせ《ミニアプリ》', label: 'みんなの体育館やばせ《ミニアプリ》' },
+  ASP: { code: '【未定ASP】', name: 'みんなの体育館ASP《ミニアプリ》', label: 'みんなの体育館ASP《ミニアプリ》' },
 };
+/** 得意先コードがまだ決まっていない得意先の名前。1 件でもあれば CSV は作らない */
+const PENDING_CUSTOMERS = Object.values(GENERAL_CUSTOMER).filter((x) => x.code.startsWith('【未定')).map((x) => x.name);
 // 全角・半角、㈱と株式会社、空白、大文字・小文字の違いを無視して名前を比べる
 const normalize = (s: string): string =>
   s.replace(/《.*?》/g, '').normalize('NFKC').replace(/\(株\)/g, '株式会社').replace(/\s/g, '').toLowerCase();
@@ -66,7 +70,7 @@ const CODES: Record<string, LocationCodes> = {
 const ANNUAL_DISCOUNT = 250;
 const TRAINING_CODE = 20;
 const TRAINING_PRICES = [2000, 500, 1500, 1400, 3300];
-// 社員の体育館は 50% 引き（2026-12-25〜。対応表の金額は 30% 引きのときのもの）
+// 社員の体育館は 50% 引き（2027-01-13 の利用分から）
 const isStaff = (x: KeiriCheckin): boolean => x.memberTypeName === '社員';
 
 interface Line { product: number; price: number; qty: number; unit: '枠' | '件' }
@@ -138,6 +142,8 @@ export interface KintoneFile {
   filename: string;
   rows: (string | number)[][];
   warnings: string[];
+  /** 得意先コードが未定の得意先。空でないときは取り込みに使えない */
+  pending: string[];
   orders: { code: string; name: string; location: string; amount: number }[];
 }
 
@@ -189,7 +195,7 @@ export const buildKintoneCsv = (checkins: KeiriCheckin[], otherSales: KeiriOther
       orders.push({ code: order.customer.code, name: order.customer.name, location, amount: order.amount });
     }
   }
-  return { filename: `kintone取込_${first.slice(0, 7)}.csv`, rows, warnings, orders };
+  return { filename: `kintone取込_${first.slice(0, 7)}.csv`, rows, warnings, pending: PENDING_CUSTOMERS, orders };
 };
 
 // ---------------------------------------------------------------- Shift-JIS（cp932）

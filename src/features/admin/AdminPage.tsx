@@ -367,6 +367,10 @@ const SalesTab: React.FC = () => {
       const { checkins, otherSales, first } = await loadKeiriData();
       const file = buildKintoneCsv(checkins, otherSales, first);
       setKintoneWarnings(file.warnings);
+      if (file.pending.length > 0) {
+        alert(`kintone の得意先コードが未定のため、まだ CSV を作れません。\n\n${file.pending.join('\n')}\n\nコードが届いたら設定します。`);
+        return;
+      }
       if (file.rows.length <= 1) {
         alert('この月に取り込む受注はありません');
         return;

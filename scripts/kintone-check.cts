@@ -22,11 +22,13 @@ const checkins: any[] = [
   { ...mk('ASP', '2027-01-20', '10:00', 1), facilityType: 'TRAINING_SHARED', memberTypeName: '社員', totalPrice: 0 },
 ];
 const out = buildKintoneCsv(checkins, [], '2027-01-01');
-const mine = Buffer.from(encodeShiftJis(out.rows.map((r) => r.join(',')).join('\r\n') + '\r\n'));
 const sample = fs.readFileSync(process.argv[2]);
-const blankMemo = (b: Buffer) => b.toString('latin1').split('\r\n').map((l, i) => { const c = l.split(','); if (i && c.length > 18) c[18] = ''; return c.join(','); });
-// 社員割引は 30% → 50% に変わったので、ひな形の単価を読み替えて比べる
-const a = blankMemo(mine), b = blankMemo(sample).map((l) => l.replace(',-750,-825,', ',-1250,-1375,'));
+const decode = (b: Uint8Array) => new TextDecoder('shift_jis').decode(b);
+const mine = decode(encodeShiftJis(out.rows.map((r) => r.join(',')).join('\r\n') + '\r\n'));
+const blankMemo = (t: string) => t.split('\r\n').map((l, i) => { const c = l.split(','); if (i && c.length > 18) c[18] = ''; return c.join(','); });
+// ひな形の定期団体（秋田スポーツPLUS）は、コードが【見本】で伏せてあるので読み替える
+const a = blankMemo(mine), b = blankMemo(decode(sample)).map((l) => l.replaceAll('【見本】', '11378'));
+console.log('文字コード', Buffer.from(encodeShiftJis(decode(sample))).equals(sample) ? 'OK' : 'NG', '／コード未定', out.pending);
 console.log('warnings', out.warnings);
 const diff = b.map((l, i) => (l === a[i] ? -1 : i)).filter((i) => i >= 0);
 console.log(a.length === b.length && !diff.length ? 'OK ひな形と一致（受注メモ以外）' : `NG 行 ${diff} (${a.length}/${b.length})`);
